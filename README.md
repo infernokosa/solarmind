@@ -20,7 +20,7 @@ Built by **Team ROOTICE** for RoboCraft 2.0.0, Green Economy & Energy track (pha
 Ready-made goals to try:
 
 | Goal | What should happen |
-|---|---|
+|----|----|
 | `هل لوح B بحاجة تنظيف اليوم؟` (after *Dust storm*) | Finds soiling, checks the rain/dust forecast, asks to clean (or explains why it waits for rain). |
 | `خلّي لوح B على أعلى إنتاج اليوم بأقل طاقة` | Compares clean / tilt / wait by net energy and asks for the best one. |
 | `Is it safe to tilt Panel B right now?` (after *Sensor fault*) | Refuses: motion is blocked until the data is valid. |
