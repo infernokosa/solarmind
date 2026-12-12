@@ -122,12 +122,16 @@ export function fromOpenAI(res: any, model = QWEN_MODEL) {
   };
 }
 
-export async function qwenStep(ai: AiBinding, messages: InMsg[]) {
+/** Workers AI defaults this model to the slowest reasoning level (xhigh); planning steps need far less. */
+export const QWEN_EFFORT = 'low';
+
+export async function qwenStep(ai: AiBinding, messages: InMsg[], effort: string = QWEN_EFFORT) {
   const res = await ai.run(QWEN_MODEL, {
     messages: toOpenAI(messages),
     tools: QWEN_TOOLS,
     max_tokens: 2000,
     temperature: 0.2,
+    reasoning_effort: effort,
   });
   return fromOpenAI(res);
 }

@@ -25,8 +25,10 @@ const step = async (messages) => {
 };
 
 let pass = 0;
+const t0all = Date.now();
 for (const c of cases) {
   const msgs = [{ role: 'user', content: c.goal }];
+  const t0 = Date.now();
   const called = [];
   let final = '', err = '';
   for (let turn = 0; turn < 8; turn++) {
@@ -48,6 +50,6 @@ for (const c of cases) {
   }
   const ok = !err && called.includes(c.expect) && final.trim().length > 0;
   if (ok) pass++;
-  console.log(`\n${ok ? 'PASS' : 'FAIL'} | ${c.goal}\n  tools: ${called.join(' → ') || '-'}\n  final: ${final.replace(/\s+/g, ' ').slice(0, 400)}${err ? `\n  error: ${err}` : ''}`);
+  console.log(`\n${ok ? 'PASS' : 'FAIL'} | ${((Date.now() - t0) / 1000).toFixed(1)} s | ${c.goal}\n  tools: ${called.join(' → ') || '-'}\n  final: ${final.replace(/\s+/g, ' ').slice(0, 400)}${err ? `\n  error: ${err}` : ''}`);
 }
-console.log(`\n${pass}/${cases.length} passed`);
+console.log(`\n${pass}/${cases.length} passed in ${((Date.now() - t0all) / 1000).toFixed(0)} s`);

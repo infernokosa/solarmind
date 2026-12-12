@@ -59,6 +59,7 @@ const post = (body: unknown) => new Request('https://x/v1/plan-step', { method: 
   assert.equal(body.content[0].text, 'تمام');
   assert.equal(lastModel, QWEN_MODEL);
   assert.equal(lastInput.tools.length, 9);
+  assert.equal(lastInput.reasoning_effort, 'low');
   env.AI.run = async () => { throw new Error('4006: you have used up your daily free allocation of 10,000 neurons'); };
   r = await handle(post({ messages: history }), env);
   assert.equal(r.status, 429);

@@ -29,6 +29,7 @@ export interface Env {
   ANTHROPIC_API_KEY?: string;
   LLM?: string; // 'qwen' → Qwen 3 on Cloudflare Workers AI (binding AI); otherwise Claude
   AI?: AiBinding;
+  QWEN_EFFORT?: string; // low | medium | xhigh (default low)
   APP_TOKEN?: string;
   ASSETS?: { fetch: (req: Request) => Promise<Response> }; // the exported web app (../dist), if deployed with it
   DEVICE_KEY?: string;
@@ -73,7 +74,7 @@ export async function handle(req: Request, env: Env, client?: Anthropic): Promis
 
   if (qwen) {
     try {
-      return json(await qwenStep(env.AI!, messages as any));
+      return json(await qwenStep(env.AI!, messages as any, env.QWEN_EFFORT || undefined));
     } catch (e) {
       const m = String((e as Error)?.message ?? e);
       if (/4006|neurons|daily|quota|limit/i.test(m)) return json({ error: 'Qwen daily free limit reached, try again later' }, 429);
