@@ -7,7 +7,7 @@
 | Part | Technology | Role |
 |---|---|---|
 | App | Expo / React Native (Android, iPhone, web) | Agent loop, tools, decisions, approvals, audit log |
-| Planner | Claude Haiku (`claude-haiku-5-5`) via our Cloudflare Worker | Turns a goal into steps and tool calls |
+| Planner | Qwen 3 (`@cf/qwen/qwen3.8-27b`) on Cloudflare Workers AI, behind our Worker | Turns a goal into steps and tool calls |
 | Weather tool | Open-Meteo forecast + air-quality APIs | Rain, wind, irradiance, surface dust for the site |
 | Controller link | MQTT over TLS (HiveMQ Cloud) | Telemetry up, approved commands down |
 | Rig | ESP32, 2 × 6 V panels, INA219 × 2, BH1750, DS18B20, 2 servos, e-stop | Panel A baseline; Panel B brush + tilt |
@@ -15,7 +15,7 @@
 ## 2. Agent loop
 
 1. **Goal**: the operator types a goal in Arabic or English (e.g. "keep Panel B at maximum output today").
-2. **Plan**: Claude replies with a short numbered plan, then calls tools. The server fixes the model, prompt and tool list; the app runs the tools.
+2. **Plan**: Qwen 3 replies with a short numbered plan, then calls tools. The server fixes the model, prompt and tool list; the app runs the tools.
 3. **Tools** (all return live data, none return fixed answers):
    - `get_panel_readings`: voltage, current, power, expected clean power, residual loss, temperatures, dust, tilt, diagnosis.
    - `get_weather_forecast`: Open-Meteo, fetched on each call.
@@ -28,7 +28,7 @@
 5. **Execute**: the app publishes `{action, approvedAt, expiresAt}`; the ESP32 re-checks approval, e-stop and busy state, then moves the servo.
 6. **Evaluate**: the app compares residual loss before/after on matched conditions; the planner is told the outcome and reports it.
 
-A background rule loop (every 2 s) runs the same model and safety checks, so the system still monitors and proposes without a goal, and a built-in planner replaces Claude if the server is down.
+A background rule loop (every 2 s) runs the same model and safety checks, so the system still monitors and proposes without a goal, and a built-in planner replaces the model if the server is down.
 
 ## 3. Decision model
 
@@ -38,7 +38,7 @@ A background rule loop (every 2 s) runs the same model and safety checks, so the
 - Options compared by net energy over 24 h: gain from cleaning (r minus 2 % model error), gain from tilting to the 28° optimum, minus the motor energy; "wait" is always an option.
 - Weather rules: skip cleaning if rain ≥ 60 % within 6 h, or if a dust peak > 150 µg/m³ is coming; block all motion if gusts > 45 km/h.
 
-**Why Claude Haiku instead of the Qwen3 / LangGraph / Ollama stack in the phase 1 report:** the problem, track and decision model are unchanged; only the language model host changed. A local Ollama model works only on our own machine, which the rules do not accept, so the planner moved to a hosted model behind our server. The agent loop (plan → tools → approval pause → evaluation) is written directly in `src/planner.ts` instead of LangGraph, so we control exactly where it stops for a human.
+**Same model family as phase 1, hosted:** phase 1 planned Qwen3 + LangGraph + Ollama. We kept Qwen 3, but run it on Cloudflare Workers AI instead of a local Ollama, because a system that works only on our own machine is not accepted; the judges' link works from anywhere with no key on the phone. The agent loop (plan → tools → approval pause → evaluation) is written directly in `src/planner.ts` instead of LangGraph, so we control exactly where it stops for a human. The same server can run Claude Haiku instead (one setting, same prompt, tools and loop).
 
 ## 4. Safety (deterministic, outside the model)
 
@@ -54,7 +54,7 @@ A background rule loop (every 2 s) runs the same model and safety checks, so the
 
 ## 6. Running it
 
-- **Judges:** one Cloudflare Worker link serves the web app and the planner; it runs the full agent with simulated panel data (labelled) and the real Open-Meteo and Claude tools; demo scenarios inject dust, clouds, hot spots, faults and link loss.
+- **Judges:** one Cloudflare Worker link serves the web app and the planner; it runs the full agent with simulated panel data (labelled) and the real Open-Meteo tool and the Qwen 3 planner; demo scenarios inject dust, clouds, hot spots, faults and link loss.
 - **Rig:** the same app in "Real hardware" mode; the Hardware tab shows a bring-up checklist, raw MQTT messages, calibration and motion tests.
 
 ## 7. Limits

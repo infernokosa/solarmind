@@ -13,7 +13,7 @@ SolarMind uses **no personal data**. Nothing about users is collected or sent an
 What leaves the device:
 
 - Open-Meteo receives only the site latitude and longitude.
-- The planner server receives the operator's goal text and the tool results (panel numbers and forecast). It forwards them to the Claude API and stores nothing.
+- The planner server receives the operator's goal text and the tool results (panel numbers and forecast). It sends them to the Qwen 3 model on Cloudflare Workers AI (zero data retention) and stores nothing.
 - The MQTT broker carries telemetry and commands for our rig only.
 
 Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).

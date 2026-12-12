@@ -1,9 +1,9 @@
 /**
- * SolarMind planner: takes a goal from the user, lets Claude Haiku split it into steps,
+ * SolarMind planner: takes a goal from the user, lets the AI model (Qwen 3 or Claude Haiku, on our server) split it into steps,
  * calls the app's tools (real panel data, Open-Meteo, the engineering model),
  * and stops at a human-approval point before anything moves.
  *
- * Claude is reached through our small proxy (server/), which keeps the API key off the phone.
+ * The model is reached through our small server (server/), which keeps any key off the phone.
  * Without a proxy, a built-in rule planner runs the same tools in a fixed order.
  */
 import { useSyncExternalStore } from 'react';

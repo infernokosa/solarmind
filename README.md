@@ -9,12 +9,12 @@ Built by **Team ROOTICE** for RoboCraft 2.0.0, Green Economy & Energy track (pha
 ## Try it in 2 minutes (no hardware needed)
 
 1. Open the web app: **https://solarmind-planner.solarmind-planner.workers.dev** (or run it locally, below).
-   This public link runs the built-in planner (same tools, same approval point). The judge link in our submission form also turns on the Claude planner.
+   This public link runs the built-in planner (same tools, same approval point). The judge link in our submission form also turns on the Qwen 3 planner.
 2. **Agent** tab → pick an example goal, e.g. `هل لوح B بحاجة تنظيف اليوم؟`, press **Run**.
 3. Watch the steps: the plan, each tool call (tap one to see the data it returned), then the **approval point**.
 4. Press **Approve** on the request card. The simulated rig moves, and the agent reports the measured result.
 5. **Settings → Demo scenarios** → try *Dust storm*, *Hot spot*, *Sensor fault*, *Link lost*, then ask the agent again.
-6. **Test** tab → type **your own case** (sunlight, dirt, dust, tilt, rain, wind, faults) and press **Decide**, or **Ask the AI agent** to have Claude explain it. Press **Run all 30 cases** for the held-out test set.
+6. **Test** tab → type **your own case** (sunlight, dirt, dust, tilt, rain, wind, faults) and press **Decide**, or **Ask the AI agent** to have the AI planner (Qwen 3) explain it. Press **Run all 30 cases** for the held-out test set.
 7. **60 panels** tab → a virtual 33 kWp plant in 3 groups that share one cleaning robot: see the ranking, the queued group, approve a job, and watch it re-evaluate.
 
 Ready-made goals to try:
@@ -65,8 +65,8 @@ npx expo start            # phone: scan the QR code with Expo Go
 ## How it works
 
 ```
- goal ──► Claude Haiku planner ──► tools ──────────────────────────► approval card ──► ESP32 ──► evaluate
-          (server/, key hidden)    • get_panel_readings  (sensors)     (human, 2 min)    (re-checks
+ goal ──► Qwen 3 planner ────────► tools ──────────────────────────► approval card ──► ESP32 ──► evaluate
+          (server/, Workers AI)    • get_panel_readings  (sensors)     (human, 2 min)    (re-checks
                                    • get_weather_forecast (Open-Meteo)                    safety)
                                    • compare_actions     (energy model)
                                    • get_controller_status
@@ -75,7 +75,7 @@ npx expo start            # phone: scan the QR code with Expo Go
                                    • get_plant_status / request_plant_approval (60-panel plant)
 ```
 
-- **Real external tools:** Open-Meteo (weather + dust, `src/tools/weather.ts`) and the MQTT broker that reaches the physical controller (`src/transport/mqtt.ts`). Claude itself is reached through our own server.
+- **Real external tools:** Open-Meteo (weather + dust, `src/tools/weather.ts`) and the MQTT broker that reaches the physical controller (`src/transport/mqtt.ts`). The Qwen 3 model runs on Cloudflare Workers AI, reached through our own server.
 - **Decisions:** `src/agent.ts` computes expected power (PVWatts-style, temperature-corrected), residual loss against the clean baseline panel, and compares clean / tilt / wait by net energy over 24 h. It skips cleaning when rain is likely within 6 h or a dust peak is coming, and blocks motion in gusts above 45 km/h.
 - **Human approval:** every motion is a request that expires after 2 minutes. The ESP32 refuses commands without a valid, unexpired approval, during an emergency stop, or while busy.
 - **Evaluate:** after an approved action the app compares residual loss before and after, and the planner reports the result.
@@ -99,7 +99,7 @@ Hardware: one ESP32, two small 6 V panels (A = clean baseline, B = servo wiper +
 
 ## AI planner server
 
-`server/` is a Cloudflare Worker that holds the Claude API key, fixes the model (`claude-haiku-5-5`), the system prompt and the tool list, checks an optional app token, and serves the web app from the same address. Setup: [`server/README.md`](server/README.md).
+`server/` is a Cloudflare Worker that runs the planner on **Qwen 3** (`@cf/qwen/qwen3.8-27b`, Cloudflare Workers AI, no API key needed), fixes the system prompt and the tool list, checks an app token, and serves the web app from the same address. The same code can run Claude Haiku instead (`LLM` setting). Setup: [`server/README.md`](server/README.md).
 
 ## Documents
 
@@ -113,7 +113,7 @@ Hardware: one ESP32, two small 6 V panels (A = clean baseline, B = servo wiper +
 |---|---|
 | `App.tsx` | App shell and tabs |
 | `src/engine.ts` | State, decision loop, approvals, audit log, settings storage, calibration |
-| `src/planner.ts` | Goal → steps → tools → approval → evaluation (Claude or built-in) |
+| `src/planner.ts` | Goal → steps → tools → approval → evaluation (Qwen 3 via our server, or built-in) |
 | `src/agent.ts`, `src/pv.ts` | Diagnosis and the energy decision model |
 | `src/tools/weather.ts` | Open-Meteo weather and dust tool |
 | `src/transport/` | Simulator and MQTT link |
@@ -121,7 +121,7 @@ Hardware: one ESP32, two small 6 V panels (A = clean baseline, B = servo wiper +
 | `src/plant.ts` | 60-panel / 3-group virtual plant with shared resources |
 | `src/screens/` | Overview, Panels, Agent, Test, 60 panels, Hardware, Settings |
 | `scripts/eval.ts` | `npm run eval` → `docs/EVAL.md` |
-| `server/` | Cloudflare Worker: Claude planner proxy, device hub for Wokwi and the real ESP32 (`src/hub.ts`), serves the website + tests |
+| `server/` | Cloudflare Worker: Qwen 3 planner (Workers AI), device hub for Wokwi and the real ESP32 (`src/hub.ts`), serves the website + tests |
 | `firmware/` | ESP32 sketches: Wokwi simulation, real rig over HTTP, real rig over MQTT |
 
 ## License

@@ -1,12 +1,12 @@
 # SolarMind planner server
 
-A tiny Cloudflare Worker between the app and Claude. It also serves the exported web app, so **one link** gives judges the app with the Claude planner and live Open-Meteo data working. It:
+A tiny Cloudflare Worker between the app and the language model. It also serves the exported web app, so **one link** gives judges the app with the AI planner and live Open-Meteo data working. It:
 
-- keeps the Claude API key secret (the app never sees it),
-- fixes the model (`claude-haiku-5-5`), the system prompt and the tool list (`src/spec.ts`), so the key can only be used for SolarMind planning,
+- runs the planner on **Qwen 3** (`@cf/qwen/qwen3.8-27b`) through Cloudflare Workers AI (`src/qwen.ts`): no API key, free daily allowance; or on Claude Haiku when `LLM` is not `qwen` (key kept secret on the server),
+- fixes the system prompt and the tool list (`src/spec.ts`), so the model can only be used for SolarMind planning,
 - checks a shared app token (`X-SolarMind-Token`), limits request size and message count.
 
-The app runs the agent loop and the tools itself; the server only makes one Claude call per step (`POST /v1/plan-step`).
+The app runs the agent loop and the tools itself; the server only makes one model call per step (`POST /v1/plan-step`). For Qwen it translates the app's messages to the Workers AI chat format and back, drops unknown tool names and strips the model's hidden reasoning.
 
 ## Device hub (Wokwi and the real ESP32)
 
@@ -27,30 +27,35 @@ Free-plan budget: one ESP32 posting every 2 s plus one open app is roughly 100k 
 
 ## Deploy (free Cloudflare account)
 
+Qwen 3 version (main):
+
 ```bash
 cd server
 npm install
 npx wrangler login
-npx wrangler secret put ANTHROPIC_API_KEY   # from console.anthropic.com → API keys (prepaid credits)
-npx wrangler secret put APP_TOKEN           # optional: any long random string
-npm run deploy                              # builds the web app (../dist) and deploys both
-                                            # → https://solarmind-planner.<you>.workers.dev
+npx wrangler secret put APP_TOKEN -c wrangler.qwen.toml   # any long random string
+npm run deploy:qwen                                       # builds the web app and deploys
+                                                          # → https://solarmind-qwen.<you>.workers.dev
+node scripts/smoke.mjs https://solarmind-qwen.<you>.workers.dev   # quick live check (SOLARMIND_TOKEN env)
+node scripts/loop.mjs  https://solarmind-qwen.<you>.workers.dev   # 5 full agent runs
 ```
 
-Check it: open `https://solarmind-planner.<you>.workers.dev/health` → `{"ok":true,"keyConfigured":true}`.
+Claude version (`wrangler.toml`, worker `solarmind-planner`): `npx wrangler secret put ANTHROPIC_API_KEY`, `npx wrangler secret put APP_TOKEN`, `npm run deploy`. Set a monthly spend limit in the Anthropic Console.
 
-Open `https://solarmind-planner.<you>.workers.dev`: the app finds the planner on the same server by itself (Agent tab shows "Claude Haiku").
+Check: `/health` → `{"ok":true,"model":"@cf/qwen/qwen3.8-27b","keyConfigured":true}`.
 
-- If you set `APP_TOKEN`, give judges `https://solarmind-planner.<you>.workers.dev/?planner=https://solarmind-planner.<you>.workers.dev&token=<APP_TOKEN>` so the token is filled in.
-- On the phone app (Expo Go): **Settings → AI planner** → paste the URL (and token) → **Save**.
-- If Claude is unreachable, the app says so and the built-in planner continues with the same tools.
+Open the server URL: the app finds the planner on the same server by itself (Agent tab shows "Qwen 3"), once the device has the app token.
 
-Set a monthly spend limit in the Anthropic Console so a leaked token cannot cost more than you allow; rotate `APP_TOKEN` after the competition.
+- Give judges `https://<server>/?planner=https://<server>&token=<APP_TOKEN>` so the token is filled in.
+- On the phone app (Expo Go): **Settings → SolarMind server** → paste the URL (and token) → **Save**.
+- If the model is unreachable or the daily allowance is used up, the app says so and the built-in planner continues with the same tools.
+
+Rotate `APP_TOKEN` after the competition.
 
 ## Run locally
 
 ```bash
-echo 'ANTHROPIC_API_KEY=sk-ant-...' > .dev.vars   # git-ignored
-npm run dev                                       # http://localhost:8787
-npm test                                          # handler tests with a fake Claude client
+npx wrangler dev -c wrangler.qwen.toml            # Qwen (Workers AI runs remotely), http://localhost:8787
+# Claude: echo 'ANTHROPIC_API_KEY=sk-ant-...' > .dev.vars && npm run dev
+npm test                                          # handler tests with fake Claude and Qwen clients
 ```
