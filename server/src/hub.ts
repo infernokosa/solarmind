@@ -15,6 +15,8 @@
  */
 export type Source = 'mokxi' | 'wokwi' | 'real';
 export const SOURCES: Source[] = ['mokxi', 'wokwi', 'real'];
+/** Mokxi Free allows ~50 requests a day, so that sketch posts every 15 s; the others every ~2 s. */
+export const onlineWindow = (src: Source) => (src === 'mokxi' ? 45_000 : 8000);
 
 export interface PanelReading {
   voltage: number; current: number; irradiance: number; moduleTemp: number; ambientTemp: number; dust: number; tilt: number;
@@ -135,7 +137,7 @@ export class Hub {
   async live(src: Source, now = Date.now()) {
     await this.load();
     const st = this.s[src];
-    return { source: src, now, lastSeen: st.lastSeen || null, online: now - st.lastSeen < 8000, seq: st.seq, device: st.device ?? null, latest: st.latest ?? null, estop: st.estop, pendingCommand: st.cmd ?? null };
+    return { source: src, now, lastSeen: st.lastSeen || null, online: now - st.lastSeen < onlineWindow(src), seq: st.seq, device: st.device ?? null, latest: st.latest ?? null, estop: st.estop, pendingCommand: st.cmd ?? null };
   }
 
   async history(src: Source, limit: number) {
@@ -145,7 +147,7 @@ export class Hub {
 
   async devices(now = Date.now()) {
     await this.load();
-    return Object.fromEntries(SOURCES.map((k) => [k, { lastSeen: this.s[k].lastSeen || null, online: now - this.s[k].lastSeen < 8000, device: this.s[k].device ?? null, estop: this.s[k].estop }]));
+    return Object.fromEntries(SOURCES.map((k) => [k, { lastSeen: this.s[k].lastSeen || null, online: now - this.s[k].lastSeen < onlineWindow(k), device: this.s[k].device ?? null, estop: this.s[k].estop }]));
   }
 }
 

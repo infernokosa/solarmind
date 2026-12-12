@@ -2,7 +2,7 @@
 // Same circuit as before: Panel A = fixed clean reference, Panel B = cleaning motor + tilt servo,
 // two INA219 measure each panel, the potentiometer is the wind sensor (0-25 m/s).
 //
-// NEW: the ESP32 now talks to the SolarMind server over the internet every 2 s.
+// NEW: the ESP32 now talks to the SolarMind server over the internet every 15 s.
 // It sends its readings to SERVER_URL/api/readings/mokxi, and the server's reply carries any
 // command you approved in the SolarMind app or website (clean or tilt). Nothing moves without
 // your approval, and the ESP32 still re-checks every command itself (wind, busy, expiry, e-stop).
@@ -34,9 +34,15 @@ const int PIN_CLEAN = 19;          // MOSFET gate -> cleaning motor
 const int PIN_WIND = 34;           // potentiometer wiper
 const float WIND_MAX = 10.0;       // m/s: no motion above this
 const float PANEL_W = 1.0;         // Mokxi solar part: 1 W at 1000 W/m2
-const float DUST_PER_MIN = 0.06;   // virtual dust on B: +6 % per minute, max 60 %
+const float DUST_PER_MIN = 0.15;   // virtual dust on B: +15 % per minute, max 60 % (fast, for a short demo)
 const int TILT_MIN = 10, TILT_MAX = 45;
-const unsigned long CLEAN_MS = 6000, POST_MS = 2000;
+const unsigned long CLEAN_MS = 6000;
+// Mokxi Free allows about 50 internet requests per project per day, so post every 15 s
+// (plus one extra post when a clean/tilt starts or ends) and stop after MAX_POSTS per Run.
+const unsigned long POST_MS = 15000;
+const int MAX_POSTS = 40;          // ~10 minutes per Run. Press Run again to continue.
+int posts = 0;
+bool postNow = false;
 
 int tilt = 18, target = 18;
 bool cleaning = false, estop = false;
@@ -79,10 +85,12 @@ void handleCommand(const String& r) {
     cleanEnd = millis() + CLEAN_MS;
     digitalWrite(PIN_CLEAN, HIGH);
     Serial.println("Command accepted: clean B");
+    postNow = true;
   } else if (isTilt) {
     int d = (int)jsonNum(r, "targetTilt", 28);
     target = constrain(d, TILT_MIN, TILT_MAX);
     Serial.printf("Command accepted: tilt B to %d\n", target);
+    postNow = true;
   } else {
     reason = "unknown action";
   }
@@ -136,8 +144,8 @@ void postReadings() {
   if (estop && !wasStopped) stopAll("emergency stop from the app");
   if (jsonHas(r, "\"cmd\":{")) handleCommand(r);
 
-  Serial.printf("sun %.0f W/m2  A %.0f mW  B %.0f mW  dust on B %.0f%%  wind %.1f m/s  tilt %d  %s\n",
-                irr, vA * iA, vB * iB, dustB * 100, windMs(), tilt, state);
+  Serial.printf("[%d/%d] sun %.0f W/m2  A %.0f mW  B %.0f mW  dust on B %.0f%%  wind %.1f m/s  tilt %d  %s\n",
+                posts, MAX_POSTS, irr, vA * iA, vB * iB, dustB * 100, windMs(), tilt, state);
 }
 
 void setup() {
@@ -175,17 +183,23 @@ void loop() {
       cleaning = false;
       dustB = 0.01;
       Serial.println("Cleaning done");
+      postNow = true;
     }
   }
   if (tilt != target && now - lastStep > 60) {    // 1 degree per 60 ms
     lastStep = now;
     tilt += (target > tilt) ? 1 : -1;
     tiltB.write(tilt);
-    if (tilt == target) Serial.println("Tilt done");
+    if (tilt == target) { Serial.println("Tilt done"); postNow = true; }
   }
-  if (now - lastPost >= POST_MS) {
+  if ((now - lastPost >= POST_MS || postNow || lastPost == 0) && posts < MAX_POSTS) {
     lastPost = now;
-    if (WiFi.status() == WL_CONNECTED) postReadings();
+    postNow = false;
+    if (WiFi.status() == WL_CONNECTED) {
+      posts++;
+      postReadings();
+      if (posts == MAX_POSTS) Serial.println("Paused sending to save your Mokxi daily internet quota. Press Run again to continue.");
+    }
     else {
       if (moving()) stopAll("WiFi lost");
       static unsigned long lastJoin = 0;            // re-join at most every 15 s (each begin restarts the join)

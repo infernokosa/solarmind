@@ -66,6 +66,7 @@ export interface State {
 
 const HISTORY = 120;
 const STALE_MS = 6000;
+const MOKXI_STALE_MS = 45_000; // Mokxi Free: ~50 requests/day, so the sketch posts every 15 s
 
 class Engine {
   private transport?: Transport;
@@ -364,7 +365,7 @@ class Engine {
     const { telemetry, analysis, status, link } = this.state;
     const tB = telemetry.B;
     const b = analysis.B;
-    const fresh = !!tB && Date.now() - tB.ts < STALE_MS;
+    const fresh = !!tB && Date.now() - tB.ts < this.staleMs();
     const now = Date.now();
 
     // Expire old approvals.
@@ -501,10 +502,15 @@ class Engine {
   rAvgPublic(id: PanelId) {
     return this.rAvg(id);
   }
+  private staleMs() {
+    const st = this.state.settings;
+    return st.mode === 'cloud' && st.cloudSource === 'mokxi' ? MOKXI_STALE_MS : STALE_MS;
+  }
+
   planNow() {
     const { telemetry, analysis, status, link } = this.state;
     if (!telemetry.B || !analysis.B) return null;
-    return plan({ b: analysis.B, a: analysis.A, tB: telemetry.B, rAvgB: this.rAvg('B'), statusB: status.B, linkOnline: link === 'online', dataFresh: Date.now() - telemetry.B.ts < STALE_MS, weather: this.freshWeather() });
+    return plan({ b: analysis.B, a: analysis.A, tB: telemetry.B, rAvgB: this.rAvg('B'), statusB: status.B, linkOnline: link === 'online', dataFresh: Date.now() - telemetry.B.ts < this.staleMs(), weather: this.freshWeather() });
   }
 
   emergencyStop() {
