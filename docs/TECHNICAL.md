@@ -1,6 +1,6 @@
 # SolarMind: technical description
 
-**Track:** Green Economy & Energy · **Problem (unchanged from phase 1):** dust and wrong tilt cut solar output in Jordan, and cleaning by schedule wastes water, labour and energy. SolarMind decides *when* a panel is worth cleaning or re-tilting, asks a human, acts, and checks the result.
+**Team:** ROOTICE · **Track:** Green Economy & Energy · **Problem (unchanged from phase 1):** dust and wrong tilt cut solar output in Jordan, and cleaning by schedule wastes water, labour and energy. SolarMind decides *when* a panel is worth cleaning or re-tilting, asks a human, acts, and checks the result.
 
 ## 1. System
 

@@ -183,7 +183,9 @@ class Planner {
         try {
           await this.loop();
         } catch (e: any) {
-          this.step('error', e?.message ?? String(e));
+          const msg = String(e?.message ?? e);
+          if (/ 401/.test(msg)) this.step('update', 'Claude is not connected on this device (open the app from the judge link that includes the access key).');
+          else this.step('error', msg);
           if (this.state.waitingOn) return;
           this.set({ engine: 'builtin' });
           this.step('update', 'Claude is unreachable, so the built-in planner takes over with the same tools.');
@@ -253,6 +255,12 @@ class Planner {
   /** Same tools, fixed order: used when no Claude proxy is configured. */
   private async builtin(goal: string, ctx: { caseInput?: CaseInput } = {}) {
     const ar = /[؀-ۿ]/.test(goal);
+    if (!ctx.caseInput && ABOUT_RE.test(goal)) {
+      this.step('answer', ar
+        ? 'أنا SolarMind، وكيل ذكاء اصطناعي بيعتني بألواح الطاقة الشمسية، من عمل فريق ROOTICE لمسابقة RoboCraft 2.0.0. بقرأ الحساسات والطقس، بقرّر إذا التنظيف أو تعديل الزاوية مفيد، وبطلب موافقتك قبل أي حركة. جرّب تسألني: "شو أحسن وقت أنظف اليوم؟"'
+        : 'I am SolarMind, an AI agent that looks after solar panels, built by Team ROOTICE for RoboCraft 2.0.0. I read the sensors and the weather, decide whether cleaning or re-tilting is worth it, and ask for your approval before anything moves. Try: "When is the best time to clean today?"');
+      return;
+    }
     if (ctx.caseInput) {
       this.step('plan', ar ? '1. تشغيل نموذج القرار على الحالة الجديدة\n2. شرح القرار والخيارات' : '1. Run the decision model on the new case\n2. Explain the decision and the options');
       const r = await runTool('evaluate_case', ctx.caseInput);
@@ -306,6 +314,9 @@ class Planner {
     this.set({ steps: [], goal: undefined, waitingOn: undefined });
   }
 }
+
+/** Questions about the app itself: answered directly instead of running the rig tools. */
+const ABOUT_RE = /(who (made|built|created|are)|what are you|what is (this|solarmind)|your name|^(hi|hello|hey)\b|مين (عمل|سوّى|سوى|صمم|برمج|انت|إنت|أنت)|من (صنع|عمل|صمم|برمج|أنت)|شو (هذا|هاد|هاظ) (البرنامج|التطبيق)|شو اسمك|ما اسمك|^(مرحبا|هلا|السلام))/i;
 
 async function callProxy(messages: Anthropic.MessageParam[]): Promise<Anthropic.Message> {
   const { plannerUrl, plannerToken } = engine.state.settings;
