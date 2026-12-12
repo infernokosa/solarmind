@@ -19,7 +19,7 @@ const post = (body: unknown, token = 'secret') => new Request('https://x/v1/plan
   assert.equal(r.status, 200);
   assert.equal(lastParams.model, 'claude-haiku-5-5');
   assert.ok(lastParams.system.startsWith('You are SolarMind'), 'server system prompt used, client one ignored');
-  assert.equal(lastParams.tools.length, 5);
+  assert.equal(lastParams.tools.length, 8);
   const body: any = await r.json();
   assert.equal(body.content[0].text, 'ok');
   r = await handle(new Request('https://x/v1/plan-step', { method: 'OPTIONS' }), env, fake);

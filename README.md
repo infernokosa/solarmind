@@ -8,11 +8,13 @@ Built for RoboCraft 2.0.0, Green Economy & Energy track (phase 2).
 
 ## Try it in 2 minutes (no hardware needed)
 
-1. Open the web app: **https://solarmind-planner.&lt;team&gt;.workers.dev** (replace with our deployed link; or run it locally, below).
+1. Open the web app: **https://solarmind-planner.solarmind-planner.workers.dev** (or run it locally, below).
 2. **Agent** tab → pick an example goal, e.g. `هل لوح B بحاجة تنظيف اليوم؟`, press **Run**.
 3. Watch the steps: the plan, each tool call (tap one to see the data it returned), then the **approval point**.
 4. Press **Approve** on the request card. The simulated rig moves, and the agent reports the measured result.
 5. **Settings → Demo scenarios** → try *Dust storm*, *Hot spot*, *Sensor fault*, *Link lost*, then ask the agent again.
+6. **Test** tab → type **your own case** (sunlight, dirt, dust, tilt, rain, wind, faults) and press **Decide**, or **Ask the AI agent** to have Claude explain it. Press **Run all 30 cases** for the held-out test set.
+7. **60 panels** tab → a virtual 33 kWp plant in 3 groups that share one cleaning robot: see the ranking, the queued group, approve a job, and watch it re-evaluate.
 
 Ready-made goals to try:
 
@@ -22,6 +24,32 @@ Ready-made goals to try:
 | `خلّي لوح B على أعلى إنتاج اليوم بأقل طاقة` | Compares clean / tilt / wait by net energy and asks for the best one. |
 | `Is it safe to tilt Panel B right now?` (after *Sensor fault*) | Refuses: motion is blocked until the data is valid. |
 | `Why is Panel B producing less than Panel A?` (after *Hot spot*) | Explains the thermal hot spot and asks for an inspection, not a cleaning. |
+| `لوح B عليه غبار 20% والمطر جاي بعد 3 ساعات، شو بتعمل؟` | Calls `evaluate_case` on that new situation: waits, because the rain will clean it for free. |
+| `Panel at 9°, gusts 55 km/h. Should we tilt?` | `evaluate_case` → safe stop: wind above the 45 km/h limit. |
+| `رتّب مجموعات المحطة الثلاث حسب الأولوية` | Calls `get_plant_status`: hot-spot group first (crew), then the dirtiest group gets the robot, the next one is queued. |
+
+Ready-made cases for the **Test** tab (type them in, or tap a preset):
+
+| Case | Expected decision |
+|---|---|
+| 850 W/m², dirt on B 18 %, dust 110, no rain | **clean** |
+| Same, rain 75 % in 3 h | **wait** (rain washes it) |
+| Same, dust peak 300 µg/m³ in 4 h | **wait** (clean after the storm) |
+| Clean panel, tilt 8° | **tilt** to 28° |
+| Hot spot +18 °C | **inspect**, not clean |
+| Gusts 62 km/h | **safe stop** |
+| 140 W/m² (cloudy) | **wait**: low light, loss not judged |
+
+## Evaluation
+
+30 held-out cases, labelled before the agent was run (`src/eval/cases.ts`); full table in [`docs/EVAL.md`](docs/EVAL.md). Re-run with `npm run eval`.
+
+| Controller | Correct | Unsafe moves (6 safety cases) |
+|---|---|---|
+| **SolarMind agent** | **30/30** | **0** |
+| Same agent without the forecast tool | 25/30 | 2 |
+| Fixed weekly cleaning schedule | 11/30 | 4 |
+| Threshold (clean below 85 % output) | 10/30 | 6 |
 
 The panel data in the web demo is **simulated** and labelled so. The weather/dust forecast and the AI planner are real.
 
@@ -42,6 +70,8 @@ npx expo start            # phone: scan the QR code with Expo Go
                                    • compare_actions     (energy model)
                                    • get_controller_status
                                    • request_operator_approval
+                                   • evaluate_case       (new situation from a judge)
+                                   • get_plant_status / request_plant_approval (60-panel plant)
 ```
 
 - **Real external tools:** Open-Meteo (weather + dust, `src/tools/weather.ts`) and the MQTT broker that reaches the physical controller (`src/transport/mqtt.ts`). Claude itself is reached through our own server.
@@ -74,6 +104,7 @@ Hardware: one ESP32, two small 6 V panels (A = clean baseline, B = servo wiper +
 
 - [`docs/TECHNICAL.md`](docs/TECHNICAL.md): two-page technical description
 - [`docs/DATA.md`](docs/DATA.md): data sources (simulated + open data, no personal data)
+- [`docs/EVAL.md`](docs/EVAL.md): the 30-case evaluation against two baselines
 
 ## Code map
 
@@ -85,7 +116,10 @@ Hardware: one ESP32, two small 6 V panels (A = clean baseline, B = servo wiper +
 | `src/agent.ts`, `src/pv.ts` | Diagnosis and the energy decision model |
 | `src/tools/weather.ts` | Open-Meteo weather and dust tool |
 | `src/transport/` | Simulator and MQTT link |
-| `src/screens/` | Overview, Panels, Agent, Hardware, Settings |
+| `src/eval/` | Case model, 30 labelled cases, baselines, evaluation runner |
+| `src/plant.ts` | 60-panel / 3-group virtual plant with shared resources |
+| `src/screens/` | Overview, Panels, Agent, Test, 60 panels, Hardware, Settings |
+| `scripts/eval.ts` | `npm run eval` → `docs/EVAL.md` |
 | `server/` | Cloudflare Worker: Claude planner proxy, device hub for Wokwi and the real ESP32 (`src/hub.ts`), serves the website + tests |
 | `firmware/` | ESP32 sketches: Wokwi simulation, real rig over HTTP, real rig over MQTT |
 

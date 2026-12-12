@@ -20,7 +20,7 @@
 #include <ESP32Servo.h>
 
 // ---------- the only line to change ----------
-const char* SERVER_URL = "http://solarmind-planner.YOUR-NAME.workers.dev";   // http works in Mokxi; https may not
+const char* SERVER_URL = "http://solarmind-planner.solarmind-planner.workers.dev";   // http works in Mokxi; https may not
 // ----------------------------------------------
 const char* SOURCE = "mokxi";      // the app shows this data as simulated
 const char* DEVICE_KEY = "";       // only if DEVICE_KEY is set on the server

@@ -44,3 +44,7 @@ yarn-error.*
 server/node_modules/
 server/.wrangler/
 server/.dev.vars
+
+# secrets kept on the PC only
+APP_TOKEN.txt
+.env

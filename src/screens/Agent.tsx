@@ -27,7 +27,7 @@ const stepStyle: Record<Step['kind'], { label: string; color: string }> = {
 };
 const rtl = (t: string) => (/[؀-ۿ]/.test(t) ? 'rtl' : 'ltr');
 
-function StepRow({ st }: { st: Step }) {
+export function StepRow({ st }: { st: Step }) {
   const [open, setOpen] = useState(false);
   const k = stepStyle[st.kind];
   return (

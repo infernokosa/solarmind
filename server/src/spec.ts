@@ -9,6 +9,8 @@ You are given a goal by the operator. Work like this:
 4. Request at most one action per goal, and only when the tools show net benefit or a safety reason. If nothing should move, say why.
 5. Safety limits (wind, link loss, emergency stop, sensor faults) are enforced by the app and the controller; you cannot override them. If an action is blocked, explain it.
 6. Finish with a short summary (max 6 sentences) in the operator's language: what you found, what you decided, and what happens next.
+7. If the operator or a judge describes a hypothetical situation (numbers for light, dirt, dust, tilt, forecast, faults), call evaluate_case with those numbers instead of reading the live rig, and do not request a real action for it.
+8. For questions about the 60-panel / 3-group plant, use get_plant_status; it ranks groups and shows shared-resource conflicts. Use request_plant_approval for plant jobs (one per call, never for a group that is queued).
 Reply in the same language as the goal (Arabic goals get Arabic answers).`;
 
 export const TOOLS: Anthropic.Tool[] = [
@@ -46,5 +48,52 @@ export const TOOLS: Anthropic.Tool[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'evaluate_case',
+    description: 'Runs the same SolarMind diagnosis and decision model on a hypothetical situation for Panel B (e.g. one a judge describes). Omitted fields use a normal clear day (850 W/m², 30 °C, dust 40, clean panels at 28°, no rain, light wind). Returns the decision (clean, tilt, wait, inspect or safe_stop), the cause, the options compared, and what a fixed schedule and a simple threshold would do. Nothing moves.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        irradiance: { type: 'number', description: 'Sunlight on the panel, W/m²' },
+        ambientTemp: { type: 'number', description: 'Air temperature, °C' },
+        dust: { type: 'number', description: 'Airborne dust now, µg/m³' },
+        soilingA: { type: 'number', description: 'Dirt on baseline Panel A, % of light blocked' },
+        soilingB: { type: 'number', description: 'Dirt on Panel B, % of light blocked' },
+        tiltB: { type: 'number', description: 'Tilt of Panel B, degrees' },
+        hotspotDeltaC: { type: 'number', description: 'Hottest spot on B above the panel median, °C' },
+        extraLossB: { type: 'number', description: 'Loss on B that is not dirt (shade, wiring), %' },
+        powerB: { type: 'number', description: 'Measured power of B, W (5 W panel)' },
+        voltageB: { type: 'number', description: 'Measured voltage of B, V' },
+        moduleTempB: { type: 'number', description: 'Measured back temperature of B, °C' },
+        rainProbPct: { type: 'number', description: 'Highest rain chance in the next 12 h, %' },
+        rainInHours: { type: 'number', description: 'Hours until rain chance ≥ 60 %' },
+        gustKmh: { type: 'number', description: 'Wind gusts, km/h' },
+        dustPeak: { type: 'number', description: 'Forecast dust peak, µg/m³' },
+        dustPeakInHours: { type: 'number', description: 'Hours until the dust peak' },
+        linkOnline: { type: 'boolean', description: 'Controller reachable (default true)' },
+        estop: { type: 'boolean', description: 'Emergency stop pressed (default false)' },
+        dataAgeSec: { type: 'number', description: 'Age of the last reading, s' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'get_plant_status',
+    description: 'Status of the simulated 60-panel plant (3 groups × 20 × 550 W): dirt, tilt and hot-spot panels per group, the weather, the agent ranking by net JOD this week, which groups are queued because the single cleaning robot, crew or tilt drive is taken, and open jobs.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'request_plant_approval',
+    description: 'Ask the operator to approve one job for one plant group (clean uses the robot, tilt the tilt drive, inspect the crew). Nothing happens until they approve in the 60 panels tab. Refused if the resource is already booked or wind blocks motion.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        group: { type: 'string', enum: ['G1', 'G2', 'G3'] },
+        action: { type: 'string', enum: ['clean', 'tilt', 'inspect'] },
+        reason: { type: 'string', description: 'One or two sentences for the operator, in their language.' },
+      },
+      required: ['group', 'action', 'reason'],
+      additionalProperties: false,
+    },
+  },
 ];
-

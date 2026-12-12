@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -11,11 +11,15 @@ import { Panels } from './src/screens/Panels';
 import { Agent } from './src/screens/Agent';
 import { Settings } from './src/screens/Settings';
 import { Hardware } from './src/screens/Hardware';
+import { Test } from './src/screens/Test';
+import { Plant } from './src/screens/Plant';
 
 const TABS = [
   { id: 'home', label: 'Overview', C: Overview },
   { id: 'panels', label: 'Panels', C: Panels },
   { id: 'agent', label: 'Agent', C: Agent },
+  { id: 'test', label: 'Test', C: Test },
+  { id: 'plant', label: '60 panels', C: Plant },
   { id: 'hw', label: 'Hardware', C: Hardware },
   { id: 'settings', label: 'Settings', C: Settings },
 ] as const;
@@ -57,15 +61,17 @@ function Shell() {
       <View style={{ flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
         {loaded ? <Screen key={tab} /> : null}
       </View>
-      <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.card }}>
-        {TABS.map((t) => (
-          <Pressable key={t.id} onPress={() => setTab(t.id)} style={{ flex: 1, alignItems: 'center', paddingVertical: 12 }}>
-            <Text style={{ color: tab === t.id ? C.sun : C.dim, fontWeight: '700', fontSize: 12 }}>
-              {t.label}
-              {t.id === 'agent' && pending ? ` (${pending})` : ''}
-            </Text>
-          </Pressable>
-        ))}
+      <View style={{ borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.card }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
+          {TABS.map((t) => (
+            <Pressable key={t.id} onPress={() => setTab(t.id)} style={{ flexGrow: 1, minWidth: 64, alignItems: 'center', paddingVertical: 12, paddingHorizontal: 6 }}>
+              <Text style={{ color: tab === t.id ? C.sun : C.dim, fontWeight: '700', fontSize: 12 }}>
+                {t.label}
+                {t.id === 'agent' && pending ? ` (${pending})` : ''}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
       </View>
     </SafeAreaView>
   );

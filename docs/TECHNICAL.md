@@ -22,6 +22,8 @@
    - `compare_actions`: the engineering model below.
    - `get_controller_status`: link, data age, actuator state, e-stop, safety blocks.
    - `request_operator_approval`: queues one action; **the run pauses here**.
+   - `evaluate_case`: runs the same diagnosis and decision on a situation the judge describes (any light, dirt, dust, tilt, forecast or fault), and says what a fixed schedule and a threshold would do.
+   - `get_plant_status` / `request_plant_approval`: the 60-panel plant (section 5).
 4. **Approve**: the operator sees the reason, energy numbers and safety state, and approves or rejects within 2 minutes.
 5. **Execute**: the app publishes `{action, approvedAt, expiresAt}`; the ESP32 re-checks approval, e-stop and busy state, then moves the servo.
 6. **Evaluate**: the app compares residual loss before/after on matched conditions; the planner is told the outcome and reports it.
@@ -36,17 +38,25 @@ A background rule loop (every 2 s) runs the same model and safety checks, so the
 - Options compared by net energy over 24 h: gain from cleaning (r minus 2 % model error), gain from tilting to the 28° optimum, minus the motor energy; "wait" is always an option.
 - Weather rules: skip cleaning if rain ≥ 60 % within 6 h, or if a dust peak > 150 µg/m³ is coming; block all motion if gusts > 45 km/h.
 
+**Why Claude Haiku instead of the Qwen3 / LangGraph / Ollama stack in the phase 1 report:** the problem, track and decision model are unchanged; only the language model host changed. A local Ollama model works only on our own machine, which the rules do not accept, so the planner moved to a hosted model behind our server. The agent loop (plan → tools → approval pause → evaluation) is written directly in `src/planner.ts` instead of LangGraph, so we control exactly where it stops for a human.
+
 ## 4. Safety (deterministic, outside the model)
 
 - The model cannot move hardware; it can only create an approval request.
 - App: link loss, stale data (> 6 s), sensor fault, e-stop and high wind block motion and withdraw pending requests.
 - ESP32: refuses commands with missing/expired approval, during e-stop, or while busy; stops on WiFi/MQTT loss and on time limits (clean 15 s, tilt 8 s); a hardware e-stop cuts servo power.
 
-## 5. Running it
+## 5. Evaluation and plant scale
+
+- **30 held-out cases** (`src/eval/cases.ts`, results in `docs/EVAL.md`): soiling, clouds, rain coming, dust peak, tilt, hot spot, sensor fault, link loss, high wind, unexplained loss, heat, normal. Labels were written from fixed engineering rules before running the agent. Result: agent 30/30, the same agent without the forecast 25/30, fixed weekly schedule 11/30, simple threshold 10/30; 0 unsafe moves for the agent in the 6 safety cases (schedule 4, threshold 6). With ±2 % random sensor error, 3 trials per case, the agent stays at or near 90/90 (only the borderline 10 %-dirt case can flip).
+- **Judge input:** the Test tab turns any typed situation into sensor readings with the rig's physics and runs the real `analyse()`/`plan()`; nothing is pre-stored.
+- **60-panel plant** (`src/plant.ts`): 3 groups × 20 × 550 W = 33 kWp, one cleaning robot, one crew, one tilt drive. Each group's options are valued in JOD over a week (0.10 JOD/kWh, 2 JOD water and wear per robot pass); hot spots go first, then money. Groups that lose a resource conflict are queued, each job needs approval, and the plant is re-evaluated after every job. Weather rules (rain, dust peak, wind) apply to all groups. All plant data is simulated.
+
+## 6. Running it
 
 - **Judges:** one Cloudflare Worker link serves the web app and the planner; it runs the full agent with simulated panel data (labelled) and the real Open-Meteo and Claude tools; demo scenarios inject dust, clouds, hot spots, faults and link loss.
 - **Rig:** the same app in "Real hardware" mode; the Hardware tab shows a bring-up checklist, raw MQTT messages, calibration and motion tests.
 
-## 6. Limits
+## 7. Limits
 
 The BH1750 is a rough irradiance proxy (calibration factor compensates); panels run on a fixed resistor, not at maximum power point; energy numbers for the 33 kWp plant are scaled illustrations, not measurements; the demo TLS link does not verify the broker certificate.

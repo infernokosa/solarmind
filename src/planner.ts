@@ -13,6 +13,8 @@ import { OPTIMAL_TILT } from './agent';
 import { PANEL } from './pv';
 import { weatherSummary } from './tools/weather';
 import type { PanelId, Proposal } from './types';
+import { DEFAULT_CASE, evaluateCase, scheduleBaseline, thresholdBaseline, type CaseInput } from './eval/case';
+import { plant } from './plant';
 
 export interface Step {
   ts: number;
@@ -93,6 +95,32 @@ async function runTool(name: string, input: any): Promise<{ text: string; isErro
       if (typeof r === 'string') return { text: `Not queued: ${r}`, isError: true };
       return { text: `Approval requested (id ${r.id}): "${r.title}". The operator has 2 minutes to approve or reject in the app. Nothing has moved. Stop here and summarise; you will get an update when it finishes.`, proposalId: r.id };
     }
+    case 'evaluate_case': {
+      const c: CaseInput = { ...DEFAULT_CASE, rainInHours: null, dustPeak: null, dustPeakInHours: null };
+      for (const [k, v] of Object.entries(input ?? {})) if (typeof v === 'number' || typeof v === 'boolean') (c as any)[k] = v;
+      if (c.dustPeak === null) c.dustPeak = c.dust;
+      const r = evaluateCase(c);
+      return {
+        text: JSON.stringify({
+          data: 'hypothetical case, readings made from the given numbers with the rig physics (not live data)',
+          decision: r.decision, title: r.proposal?.title ?? 'Wait and keep monitoring', reason: r.summary,
+          likelyCause: r.b.lossCause, lossVsCleanPct: r.b.residualLoss === null ? null : round(r.b.residualLoss * 100, 1),
+          powerW: round(r.b.powerMeasured, 3), cleanPanelPowerW: round(r.b.powerExpected, 3), cellTempC: round(r.b.cellTemp, 1),
+          alternatives: r.proposal?.alternatives?.map((a) => ({ ...a, netWh: round(a.netWh) })) ?? [],
+          safety: r.proposal?.safety ?? { ok: true, reasons: [] },
+          otherControllers: { fixedWeeklySchedule: scheduleBaseline(c), threshold85pct: thresholdBaseline(c), sameAgentWithoutForecast: evaluateCase(c, { useWeather: false }).decision },
+        }),
+      };
+    }
+    case 'get_plant_status':
+      return { text: JSON.stringify(plant.snapshot()) };
+    case 'request_plant_approval': {
+      const g = input?.group, a = input?.action;
+      if (!['G1', 'G2', 'G3'].includes(g) || !['clean', 'tilt', 'inspect'].includes(a)) return { text: 'group must be G1–G3 and action clean, tilt or inspect', isError: true };
+      const j = plant.request(g, a, String(input.reason ?? '').slice(0, 400), 'planner');
+      if (typeof j === 'string') return { text: `Not queued: ${j}`, isError: true };
+      return { text: `Plant job ${j.id} (${a} ${g}) is waiting for the operator in the 60 panels tab. Nothing has moved. Summarise and stop.` };
+    }
     default:
       return { text: `Unknown tool ${name}`, isError: true };
   }
@@ -104,6 +132,9 @@ const TOOL_LABEL: Record<string, string> = {
   compare_actions: 'Engineering decision model',
   get_controller_status: 'Controller & safety status',
   request_operator_approval: 'Ask operator for approval',
+  evaluate_case: 'Decision model on a new case',
+  get_plant_status: '60-panel plant status',
+  request_plant_approval: 'Ask operator to approve a plant job',
 };
 
 class Planner {
@@ -124,7 +155,7 @@ class Planner {
     this.set({ steps: [...this.state.steps, { ts: Date.now(), kind, text, detail }] });
   }
 
-  async run(goal: string) {
+  async run(goal: string, ctx: { caseInput?: CaseInput } = {}) {
     if (this.state.running || !goal.trim()) return;
     const useClaude = !!engine.state.settings.plannerUrl;
     this.unsub?.();
@@ -141,10 +172,10 @@ class Planner {
           if (this.state.waitingOn) return;
           this.set({ engine: 'builtin' });
           this.step('update', 'Claude is unreachable, so the built-in planner takes over with the same tools.');
-          await this.builtin(goal);
+          await this.builtin(goal, ctx);
         }
       } else {
-        await this.builtin(goal);
+        await this.builtin(goal, ctx);
       }
     } catch (e: any) {
       this.step('error', e?.message ?? String(e));
@@ -173,7 +204,7 @@ class Planner {
         if (b.type !== 'tool_use') continue;
         const r = await runTool(b.name, b.input);
         engine.addLog('tool', `${TOOL_LABEL[b.name] ?? b.name}${r.isError ? ' (failed)' : ''}`);
-        this.step(b.name === 'request_operator_approval' && !r.isError ? 'approval' : 'tool', TOOL_LABEL[b.name] ?? b.name, r.text);
+        this.step((b.name === 'request_operator_approval' || b.name === 'request_plant_approval') && !r.isError ? 'approval' : 'tool', TOOL_LABEL[b.name] ?? b.name, r.text);
         if (r.proposalId) this.watch(r.proposalId);
         results.push({ type: 'tool_result', tool_use_id: b.id, content: r.text, is_error: r.isError || undefined });
       }
@@ -205,8 +236,30 @@ class Planner {
   }
 
   /** Same tools, fixed order: used when no Claude proxy is configured. */
-  private async builtin(goal: string) {
+  private async builtin(goal: string, ctx: { caseInput?: CaseInput } = {}) {
     const ar = /[؀-ۿ]/.test(goal);
+    if (ctx.caseInput) {
+      this.step('plan', ar ? '1. تشغيل نموذج القرار على الحالة الجديدة\n2. شرح القرار والخيارات' : '1. Run the decision model on the new case\n2. Explain the decision and the options');
+      const r = await runTool('evaluate_case', ctx.caseInput);
+      engine.addLog('tool', TOOL_LABEL.evaluate_case);
+      this.step('tool', TOOL_LABEL.evaluate_case, r.text);
+      const j = JSON.parse(r.text);
+      this.step('answer', `${ar ? 'القرار' : 'Decision'}: ${j.decision}. ${j.reason}`);
+      return;
+    }
+    if (/plant|group|60|مجموع|محط|٦٠/i.test(goal)) {
+      this.step('plan', ar ? '1. قراءة حالة المحطة (60 لوح)\n2. ترتيب المجموعات حسب الفائدة والموارد المشتركة\n3. طلب موافقة على أول مهمة' : '1. Read the 60-panel plant\n2. Rank groups by value and shared resources\n3. Ask approval for the top job');
+      const r = await runTool('get_plant_status', {});
+      engine.addLog('tool', TOOL_LABEL.get_plant_status);
+      this.step('tool', TOOL_LABEL.get_plant_status, r.text);
+      plant.evaluate();
+      const top = plant.state.plans.filter((p) => !p.queued && ['clean', 'tilt', 'inspect'].includes(p.action));
+      const queued = plant.state.plans.filter((p) => p.queued).map((p) => p.group);
+      this.step('answer', top.length
+        ? (ar ? `أولوية: ${top.map((p) => `${p.group} (${p.action})`).join('، ')}. ${queued.length ? `بالانتظار لأن المورد مشغول: ${queued.join('، ')}. ` : ''}الموافقة من تبويب 60 panels.` : `Priority: ${top.map((p) => `${p.group} (${p.action})`).join(', ')}. ${queued.length ? `Queued because the resource is busy: ${queued.join(', ')}. ` : ''}Approve in the 60 panels tab.`)
+        : (ar ? 'ما في مهمة مفيدة أو آمنة هلّق بالمحطة.' : 'No useful or safe plant job right now.'));
+      return;
+    }
     this.step('plan', ar
       ? '1. قراءة حساسات اللوحين\n2. جلب توقعات الطقس والغبار من Open-Meteo\n3. فحص حالة المتحكم والأمان\n4. مقارنة الخيارات بالطاقة الصافية\n5. طلب موافقة إذا في فائدة'
       : '1. Read both panels\n2. Get the Open-Meteo weather and dust forecast\n3. Check controller and safety status\n4. Compare actions by net energy\n5. Ask for approval if there is a net benefit');
