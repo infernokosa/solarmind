@@ -20,7 +20,7 @@
 #include <ESP32Servo.h>
 
 // ---------- the only line to change ----------
-const char* SERVER_URL = "http://solarmind-planner.solarmind-planner.workers.dev";   // http works in Mokxi; https may not
+const char* SERVER_URL = "http://solarmind-planner.solarmind-planner.workers.dev";   // keep http:// (Mokxi does not simulate TLS)
 // ----------------------------------------------
 const char* SOURCE = "mokxi";      // the app shows this data as simulated
 const char* DEVICE_KEY = "";       // only if DEVICE_KEY is set on the server
@@ -123,8 +123,9 @@ void postReadings() {
                 ",\"windOk\":" + (windMs() <= WIND_MAX ? "true" : "false") +
                 (fault ? String(",\"reason\":\"") + reason + "\"" : String("")) + "}}";
 
+  WiFiClient client;                               // Mokxi routes WiFiClient traffic through its gateway
   HTTPClient http;
-  http.begin(String(SERVER_URL) + "/api/readings/" + SOURCE);
+  http.begin(client, String(SERVER_URL) + "/api/readings/" + SOURCE);
   http.addHeader("Content-Type", "application/json");
   if (strlen(DEVICE_KEY)) http.addHeader("X-Device-Key", DEVICE_KEY);
   http.setTimeout(5000);
@@ -159,10 +160,20 @@ void setup() {
   tiltB.write(tilt);
   Serial.print("Connecting to WiFi");
   WiFi.mode(WIFI_STA);
-  WiFi.begin("Mokxi-Lab", "breadboard");   // Mokxi's built-in network (board defaults)
+  WiFi.begin("Wokwi-GUEST", "breadboard");  // board prop wifiSsid must be "Wokwi-GUEST": that name turns on Real internet
   for (int i = 0; i < 60 && WiFi.status() != WL_CONNECTED; i++) { delay(200); Serial.print("."); }
   Serial.println(WiFi.status() == WL_CONNECTED ? " connected" : " no WiFi yet (will keep trying)");
   Serial.printf("Sending readings to %s/api/readings/%s\n", SERVER_URL, SOURCE);
+  // One-time check: can the board reach our server at all?
+  if (WiFi.status() == WL_CONNECTED) {
+    WiFiClient c;
+    HTTPClient h;
+    h.begin(c, String(SERVER_URL) + "/health");
+    int code = h.GET();
+    Serial.printf("Server check: %d %s\n", code, code > 0 ? h.getString().substring(0, 80).c_str() : h.errorToString(code).c_str());
+    h.end();
+    posts++;
+  }
 }
 
 void loop() {
@@ -203,7 +214,7 @@ void loop() {
     else {
       if (moving()) stopAll("WiFi lost");
       static unsigned long lastJoin = 0;            // re-join at most every 15 s (each begin restarts the join)
-      if (now - lastJoin > 15000) { lastJoin = now; WiFi.begin("Mokxi-Lab", "breadboard"); Serial.println("WiFi: trying again"); }
+      if (now - lastJoin > 15000) { lastJoin = now; WiFi.begin("Wokwi-GUEST", "breadboard"); Serial.println("WiFi: trying again"); }
     }
   }
 }
