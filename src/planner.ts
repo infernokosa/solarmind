@@ -168,6 +168,8 @@ class Planner {
     this.listeners.forEach((l) => l());
   }
   private step(kind: Step['kind'], text: string, detail?: string) {
+    // the step list shows plain text: drop markdown bold markers and heading hashes from model answers
+    if (kind === 'plan' || kind === 'answer') text = text.replace(/\*\*/g, '').replace(/^#{1,6}\s+/gm, '');
     this.set({ steps: [...this.state.steps, { ts: Date.now(), kind, text, detail }] });
   }
 
