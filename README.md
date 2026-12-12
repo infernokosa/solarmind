@@ -9,6 +9,7 @@ Built by **Team ROOTICE** for RoboCraft 2.0.0, Green Economy & Energy track (pha
 ## Try it in 2 minutes (no hardware needed)
 
 1. Open the web app: **https://solarmind-planner.solarmind-planner.workers.dev** (or run it locally, below).
+   This public link runs the built-in planner (same tools, same approval point). The judge link in our submission form also turns on the Claude planner.
 2. **Agent** tab → pick an example goal, e.g. `هل لوح B بحاجة تنظيف اليوم؟`, press **Run**.
 3. Watch the steps: the plan, each tool call (tap one to see the data it returned), then the **approval point**.
 4. Press **Approve** on the request card. The simulated rig moves, and the agent reports the measured result.
@@ -102,7 +103,7 @@ Hardware: one ESP32, two small 6 V panels (A = clean baseline, B = servo wiper +
 
 ## Documents
 
-- [`docs/TECHNICAL.md`](docs/TECHNICAL.md): two-page technical description
+- [`docs/TECHNICAL.md`](docs/TECHNICAL.md) ([PDF, 2 pages](docs/TECHNICAL.pdf)): technical description
 - [`docs/DATA.md`](docs/DATA.md): data sources (simulated + open data, no personal data)
 - [`docs/EVAL.md`](docs/EVAL.md): the 30-case evaluation against two baselines
 
