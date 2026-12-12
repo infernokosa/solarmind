@@ -11,6 +11,8 @@ const history: any[] = [
 const oa = toOpenAI(history);
 assert.equal(oa[0].role, 'system');
 assert.ok(oa[0].content.startsWith('You are SolarMind'));
+assert.ok(oa[0].content.includes('wrote in Arabic'));
+assert.ok(toOpenAI([{ role: 'user', content: 'Should we tilt?' }])[0].content.includes('English only'));
 assert.equal(oa[2].role, 'assistant');
 assert.equal(oa[2].tool_calls![0].function.name, 'get_panel_readings');
 assert.equal(oa[3].role, 'tool');

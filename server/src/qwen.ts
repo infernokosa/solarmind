@@ -20,7 +20,7 @@ const QWEN_RULES = `
 Extra rules for this model:
 - Call tools with the exact names and JSON arguments given. Never write a tool call as plain text.
 - Do not show your reasoning; reply with the plan, the tool calls, then the short summary.
-- When the goal is in Arabic, answer in clear Arabic.`;
+- Write plain text: short lines or "-" bullets. No markdown tables, no "#" headings.`;
 
 const textOf = (c: unknown): string => {
   if (typeof c === 'string') return c;
@@ -30,7 +30,10 @@ const textOf = (c: unknown): string => {
 
 /** App messages → OpenAI-style messages (system first). */
 export function toOpenAI(messages: InMsg[]): OaMsg[] {
-  const out: OaMsg[] = [{ role: 'system', content: SYSTEM + QWEN_RULES }];
+  const first = messages.find((m) => m.role === 'user' && typeof m.content === 'string');
+  const arabic = /[\u0600-\u06FF]/.test(String(first?.content ?? ''));
+  const lang = arabic ? '\n- The operator wrote in Arabic: write the plan and the answer in clear Arabic.' : '\n- The operator wrote in English: write the plan and the answer in English only, even if tool results contain Arabic.';
+  const out: OaMsg[] = [{ role: 'system', content: SYSTEM + QWEN_RULES + lang }];
   const names = new Map<string, string>(); // tool_use id → tool name
   for (const m of messages) {
     if (typeof m.content === 'string') {
