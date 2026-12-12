@@ -5,12 +5,14 @@ import { planner, usePlanner, type Step } from '../planner';
 import { C } from '../theme';
 import { Button, Card, Pill, s } from '../components/ui';
 import { ProposalCard } from '../components/ProposalCard';
+import { DayPlanCard } from '../components/DayPlanCard';
 
 const logColor = { info: C.dim, decision: C.sun, approval: C.good, command: C.info, outcome: C.good, safety: C.bad, tool: '#B48CFF' } as const;
 
 const EXAMPLES = [
   'هل لوح B بحاجة تنظيف اليوم؟',
   'خلّي لوح B على أعلى إنتاج اليوم بأقل طاقة',
+  'إمتى أحسن وقت أنظف لوح B اليوم؟',
   'Is it safe to tilt Panel B right now?',
   'Why is Panel B producing less than Panel A?',
 ];
@@ -77,6 +79,8 @@ export function Agent() {
           <Text style={[s.dim, { marginTop: 6 }]}>Tap a tool step to see the exact data it returned.</Text>
         </Card>
       ) : null}
+
+      <DayPlanCard />
 
       <Text style={{ color: C.text, fontSize: 16, fontWeight: '800', marginVertical: 6 }}>Requests and recommendations</Text>
       {st.proposals.length === 0 ? <Card><Text style={s.dim}>No action needed yet. The agent keeps monitoring.</Text></Card> : null}

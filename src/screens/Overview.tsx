@@ -30,7 +30,10 @@ export function Overview() {
       {st.safety.blocked && st.safety.reasons[0] !== 'Waiting for controller' ? (
         <Card style={{ borderColor: C.bad, backgroundColor: '#2a1218' }}>
           <Text style={[s.cardTitle, { color: C.bad }]}>Safe stop · motion blocked</Text>
-          <Text style={s.body}>{st.safety.reasons.join(', ')}. The panel is held still until data is valid again.</Text>
+          <Text style={s.body}>{st.safety.reasons.join(', ')}. The panel is held still until it is safe again.</Text>
+          {st.safety.reasons.some((r) => r.startsWith('Wind gusts')) && st.weather?.source !== 'demo' ? (
+            <Text style={[s.dim, { marginTop: 6 }]}>This is the real wind at {st.settings.site.name} right now, so the agent is right to block motion. To see the full clean / tilt flow anyway, choose Settings → Weather → Calm day (demo).</Text>
+          ) : null}
           {statusB?.estop ? <View style={{ marginTop: 10 }}><Button title="Release emergency stop" color={C.bad} outline onPress={() => engine.resetEstop()} /></View> : null}
         </Card>
       ) : null}
@@ -71,7 +74,7 @@ export function Overview() {
         </View>
       </Card>
 
-      <Card title={`Weather · ${st.settings.site.name}`} right={<Pill text={st.weather ? 'Open-Meteo live' : st.weatherError ? 'offline' : 'loading'} color={st.weather ? C.good : st.weatherError ? C.bad : C.dim} />}>
+      <Card title={`Weather · ${st.settings.site.name}`} right={<Pill text={st.weather ? (st.weather.source === 'demo' ? 'Demo weather' : 'Open-Meteo live') : st.weatherError ? 'offline' : 'loading'} color={st.weather ? (st.weather.source === 'demo' ? C.warn : C.good) : st.weatherError ? C.bad : C.dim} />}>
         {st.weather ? (
           <>
             <View style={s.grid}>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { WEATHER_MODES } from '../tools/weather';
 import { engine, useEngine, type Settings as AppSettings } from '../engine';
 import { C } from '../theme';
 import { Button, Card, s } from '../components/ui';
@@ -80,6 +81,7 @@ export function Settings() {
   const apply = () => {
     const next: AppSettings = {
       ...draft,
+      weatherMode: engine.state.settings.weatherMode, // changed live by the Weather card
       plannerUrl: draft.plannerUrl.trim(),
       mqtt: { ...draft.mqtt, url: draft.mqtt.url.trim(), prefix: draft.mqtt.prefix.trim().replace(/\/+$/, '') || 'solarmind' },
       site: { ...draft.site, lat: num(nums.lat, draft.site.lat), lon: num(nums.lon, draft.site.lon) },
@@ -95,7 +97,7 @@ export function Settings() {
     <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 30 }}>
       {st.settings.mode === 'simulator' ? (
         <Card title="Demo scenarios">
-          <Text style={[s.dim, { marginBottom: 8 }]}>Inject conditions into the simulated rig to show how the agent reacts. Weather and dust forecasts stay real.</Text>
+          <Text style={[s.dim, { marginBottom: 8 }]}>Inject conditions into the simulated rig to show how the agent reacts. Weather comes from the Weather card below (live or demo).</Text>
           {SCENARIOS.map((x) => (
             <Pressable key={x.id} onPress={() => engine.setScenario(x.id)}
               style={{ padding: 10, borderRadius: 10, marginBottom: 6, borderWidth: 1, borderColor: st.scenario === x.id ? C.sun : C.line, backgroundColor: st.scenario === x.id ? C.sun + '18' : 'transparent' }}>
@@ -105,6 +107,17 @@ export function Settings() {
           ))}
         </Card>
       ) : null}
+
+      <Card title="Weather">
+        <Text style={[s.dim, { marginBottom: 8 }]}>Live uses the real Open-Meteo forecast. For a video or a demo you can pick a labelled demo weather, so real wind or rain does not block the flow you want to show. The agent and the planner are told when the weather is a demo.</Text>
+        {WEATHER_MODES.map((x) => (
+          <Pressable key={x.id} onPress={() => engine.updateSettings({ weatherMode: x.id })}
+            style={{ padding: 10, borderRadius: 10, marginBottom: 6, borderWidth: 1, borderColor: st.settings.weatherMode === x.id ? C.sun : C.line, backgroundColor: st.settings.weatherMode === x.id ? C.sun + '18' : 'transparent' }}>
+            <Text style={{ color: st.settings.weatherMode === x.id ? C.sun : C.text, fontWeight: '700' }}>{x.label}</Text>
+            <Text style={s.dim}>{x.hint}</Text>
+          </Pressable>
+        ))}
+      </Card>
 
       <Card title="Data source">
         {SOURCES.map((o) => {

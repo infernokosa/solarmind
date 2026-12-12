@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { analyse, plan } from './agent';
 import { configureRig, expectedPower, cellTemperature, PANEL, SIM_RIG, MOKXI_RIG, type RigConfig } from './pv';
-import { fetchWeather, weatherSummary, type WeatherReport } from './tools/weather';
+import type { DayPlan } from './dayplan';
+import { demoWeather, fetchWeather, weatherSummary, type WeatherMode, type WeatherReport } from './tools/weather';
 import { SimulatorTransport } from './transport/simulator';
 import { MqttTransport, type MqttConfig } from './transport/mqtt';
 import { CloudTransport, type CloudSource } from './transport/cloud';
@@ -19,6 +20,7 @@ export interface Settings {
   plannerToken: string; // shared app token the proxy checks (APP_TOKEN)
   site: { name: string; lat: number; lon: number };
   useWeather: boolean; // let the Open-Meteo forecast affect decisions
+  weatherMode: WeatherMode; // 'live' = Open-Meteo; others = labelled demo weather for videos
   rig: RigConfig; // physical rig numbers (real-hardware mode)
   calib: Record<PanelId, number>; // measured/expected ratio on clean panels (real-hardware mode)
 }
@@ -39,6 +41,7 @@ const DEFAULT_SETTINGS: Settings = {
   plannerToken: '',
   site: { name: 'Irbid, Jordan', lat: 32.5556, lon: 35.85 },
   useWeather: true,
+  weatherMode: 'live',
   rig: { ratedW: 2, cleanEnergyWh: 0.05, tiltEnergyWh: 0.02, irradianceThreshold: 100 },
   calib: { A: 1, B: 1 },
 };
@@ -61,6 +64,7 @@ export interface State {
   settingsLoaded: boolean;
   weather?: WeatherReport;
   weatherError?: string;
+  dayPlan?: DayPlan;
   diag: Diag;
 }
 
@@ -163,6 +167,8 @@ class Engine {
     const source = q.get('source');
     if (source === 'mokxi' || source === 'wokwi' || source === 'real') this.updateSettings({ mode: 'cloud', cloudSource: source });
     if (source === 'demo') this.updateSettings({ mode: 'simulator' });
+    const wx = q.get('weather');
+    if (wx === 'live' || wx === 'calm' || wx === 'rain' || wx === 'dust_storm' || wx === 'windy') this.updateSettings({ weatherMode: wx });
   }
 
   start() {
@@ -205,13 +211,23 @@ class Engine {
   }
 
   updateSettings(patch: Partial<Settings>) {
+    const wxChanged = patch.weatherMode !== undefined && patch.weatherMode !== this.state.settings.weatherMode;
     this.set({ settings: { ...this.state.settings, ...patch } });
+    if (wxChanged) {
+      this.addLog('info', `Weather source: ${patch.weatherMode === 'live' ? 'live Open-Meteo' : `demo weather (${patch.weatherMode})`}`);
+      this.refreshWeather().catch(() => {});
+    }
     AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(this.state.settings)).catch(() => {});
   }
 
   /** Real external tool: Open-Meteo forecast + dust for the site. Also used by the planner. */
   async refreshWeather(): Promise<WeatherReport> {
-    const { site } = this.state.settings;
+    const { site, weatherMode } = this.state.settings;
+    if (weatherMode && weatherMode !== 'live') {
+      const w = demoWeather(weatherMode, site.lat, site.lon);
+      this.set({ weather: w, weatherError: undefined });
+      return w;
+    }
     try {
       const w = await fetchWeather(site.lat, site.lon);
       if (!this.state.weather) this.addLog('tool', `Open-Meteo: ${weatherSummary(w)}`);
@@ -502,6 +518,11 @@ class Engine {
   rAvgPublic(id: PanelId) {
     return this.rAvg(id);
   }
+  setDayPlan(p: DayPlan) {
+    this.set({ dayPlan: p });
+    this.addLog('decision', `24 h plan: ${p.steps.map((x) => x.action).join(', ')}`);
+  }
+
   private staleMs() {
     const st = this.state.settings;
     return st.mode === 'cloud' && st.cloudSource === 'mokxi' ? MOKXI_STALE_MS : STALE_MS;

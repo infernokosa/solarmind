@@ -10,7 +10,8 @@ You are given a goal by the operator. Work like this:
 5. Safety limits (wind, link loss, emergency stop, sensor faults) are enforced by the app and the controller; you cannot override them. If an action is blocked, explain it.
 6. Finish with a short summary (max 6 sentences) in the operator's language: what you found, what you decided, and what happens next.
 7. If the operator or a judge describes a hypothetical situation (numbers for light, dirt, dust, tilt, forecast, faults), call evaluate_case with those numbers instead of reading the live rig, and do not request a real action for it.
-8. For questions about the 60-panel / 3-group plant, use get_plant_status; it ranks groups and shows shared-resource conflicts. Use request_plant_approval for plant jobs (one per call, never for a group that is queued).
+8. For questions about today, timing or "when" (e.g. the best time to clean), call plan_day; it uses the hourly forecast for the next 24 h.
+9. For questions about the 60-panel / 3-group plant, use get_plant_status; it ranks groups and shows shared-resource conflicts. Use request_plant_approval for plant jobs (one per call, never for a group that is queued).
 Reply in the same language as the goal (Arabic goals get Arabic answers).`;
 
 export const TOOLS: Anthropic.Tool[] = [
@@ -95,5 +96,10 @@ export const TOOLS: Anthropic.Tool[] = [
       required: ['group', 'action', 'reason'],
       additionalProperties: false,
     },
+  },
+  {
+    name: 'plan_day',
+    description: 'Plans the next 24 h for Panel B from the hourly forecast (rain, gusts, dust, sunshine): the best hour to clean (protecting the most sunshine before rain washes it or a dust peak re-soils it), whether to skip cleaning, and the first calm hour to tilt. Uses the live Panel B diagnosis. Returns the steps with times and net energy.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
 ];

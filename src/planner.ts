@@ -15,6 +15,7 @@ import { weatherSummary } from './tools/weather';
 import type { PanelId, Proposal } from './types';
 import { DEFAULT_CASE, evaluateCase, scheduleBaseline, thresholdBaseline, type CaseInput } from './eval/case';
 import { plant } from './plant';
+import { planDay } from './dayplan';
 
 export interface Step {
   ts: number;
@@ -58,7 +59,7 @@ async function runTool(name: string, input: any): Promise<{ text: string; isErro
     case 'get_weather_forecast': {
       try {
         const w = await engine.refreshWeather();
-        return { text: JSON.stringify({ source: 'Open-Meteo (live)', site: st.settings.site.name, summary: weatherSummary(w), now: w.now, next12h: w.next12h, usedInDecisions: st.settings.useWeather }) };
+        return { text: JSON.stringify({ source: w.source === 'demo' ? 'DEMO weather chosen by the operator for this demo (not real)' : 'Open-Meteo (live)', site: st.settings.site.name, summary: weatherSummary(w), now: w.now, next12h: w.next12h, usedInDecisions: st.settings.useWeather }) };
       } catch (e: any) {
         return { text: `Open-Meteo request failed: ${e?.message ?? e}`, isError: true };
       }
@@ -112,6 +113,19 @@ async function runTool(name: string, input: any): Promise<{ text: string; isErro
         }),
       };
     }
+    case 'plan_day': {
+      let w = st.weather;
+      if (!w || !w.hourly || Date.now() - w.fetchedAt > 60 * 60_000) {
+        try { w = await engine.refreshWeather(); } catch (e: any) { return { text: `Forecast unavailable: ${e?.message ?? e}`, isError: true }; }
+      }
+      const b = st.analysis.B, t = st.telemetry.B;
+      if (!b || !t) return { text: 'No Panel B readings yet.', isError: true };
+      const rAvg = engine.rAvgPublic('B');
+      const p = planDay({ weather: w!, lossPct: rAvg === null ? null : rAvg * 100, soiling: b.lossCause === 'soiling', tiltDeg: t.tilt });
+      if (typeof p === 'string') return { text: p, isError: true };
+      engine.setDayPlan(p);
+      return { text: JSON.stringify({ weather: w!.source === 'demo' ? 'demo weather (not real)' : 'Open-Meteo hourly (live)', panelB: { cause: b.lossCause, lossPct: rAvg === null ? null : round(rAvg * 100, 1), tiltDeg: round(t.tilt, 0) }, steps: p.steps.map((x) => ({ at: new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), action: x.action, netWh: round(x.netWh), why: x.why })), note: 'Steps are advice; each action still needs operator approval when its time comes.' }) };
+    }
     case 'get_plant_status':
       return { text: JSON.stringify(plant.snapshot()) };
     case 'request_plant_approval': {
@@ -135,6 +149,7 @@ const TOOL_LABEL: Record<string, string> = {
   evaluate_case: 'Decision model on a new case',
   get_plant_status: '60-panel plant status',
   request_plant_approval: 'Ask operator to approve a plant job',
+  plan_day: '24 h plan from the hourly forecast',
 };
 
 class Planner {
@@ -263,11 +278,15 @@ class Planner {
     this.step('plan', ar
       ? '1. قراءة حساسات اللوحين\n2. جلب توقعات الطقس والغبار من Open-Meteo\n3. فحص حالة المتحكم والأمان\n4. مقارنة الخيارات بالطاقة الصافية\n5. طلب موافقة إذا في فائدة'
       : '1. Read both panels\n2. Get the Open-Meteo weather and dust forecast\n3. Check controller and safety status\n4. Compare actions by net energy\n5. Ask for approval if there is a net benefit');
-    for (const name of ['get_panel_readings', 'get_weather_forecast', 'get_controller_status', 'compare_actions']) {
+    const tools = ['get_panel_readings', 'get_weather_forecast', 'get_controller_status', 'compare_actions'];
+    if (/today|when|time|plan|اليوم|متى|إمتى|امتى|وقت|خطة|بكرة/i.test(goal)) tools.push('plan_day');
+    for (const name of tools) {
       const r = await runTool(name, {});
       engine.addLog('tool', TOOL_LABEL[name]);
       this.step('tool', TOOL_LABEL[name], r.text);
     }
+    if (tools.includes('plan_day') && engine.state.dayPlan && Date.now() - engine.state.dayPlan.made < 60_000)
+      this.step('answer', (ar ? 'خطة الـ 24 ساعة: ' : '24 h plan: ') + engine.state.dayPlan.summary);
     const p = engine.planNow();
     if (p && (p.action === 'clean' || p.action === 'tilt' || p.action === 'inspect')) {
       const r = await runTool('request_operator_approval', { action: p.action, target_tilt: p.targetTilt, reason: p.reason });
@@ -311,6 +330,11 @@ async function callProxy(messages: Anthropic.MessageParam[]): Promise<Anthropic.
 }
 
 export const planner = new Planner();
+
+/** Used by the "Plan the next 24 h" button: same tool the AI agent calls. */
+export async function makeDayPlan() {
+  return runTool('plan_day', {});
+}
 export function usePlanner<T>(sel: (s: PlannerState) => T): T {
   return useSyncExternalStore(planner.subscribe, () => sel(planner.state));
 }
