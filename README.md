@@ -1,0 +1,94 @@
+# SolarMind
+
+SolarMind is an AI agent that looks after solar panels. It reads the panels' sensors, checks the live weather and dust forecast, decides whether cleaning or re-tilting is worth the energy, **asks a human to approve**, then moves a real brush or tilt servo and measures whether it helped.
+
+Built for RoboCraft 2.0.0, Green Economy & Energy track (phase 2).
+
+> **بالعربي:** SolarMind وكيل ذكاء اصطناعي بيراقب الألواح الشمسية. بياخذ هدف منك، بيقسمه لخطوات، بيستخدم أدوات حقيقية (حساسات اللوح، توقعات الطقس والغبار من Open-Meteo، نموذج حساب الطاقة)، وبيوقف يستنى موافقتك قبل ما يحرّك أي إشي. بعد التنفيذ بيقيس النتيجة.
+
+## Try it in 2 minutes (no hardware needed)
+
+1. Open the web app: **https://solarmind-planner.&lt;team&gt;.workers.dev** (replace with our deployed link; or run it locally, below).
+2. **Agent** tab → pick an example goal, e.g. `هل لوح B بحاجة تنظيف اليوم؟`, press **Run**.
+3. Watch the steps: the plan, each tool call (tap one to see the data it returned), then the **approval point**.
+4. Press **Approve** on the request card. The simulated rig moves, and the agent reports the measured result.
+5. **Settings → Demo scenarios** → try *Dust storm*, *Hot spot*, *Sensor fault*, *Link lost*, then ask the agent again.
+
+Ready-made goals to try:
+
+| Goal | What should happen |
+|---|---|
+| `هل لوح B بحاجة تنظيف اليوم؟` (after *Dust storm*) | Finds soiling, checks the rain/dust forecast, asks to clean (or explains why it waits for rain). |
+| `خلّي لوح B على أعلى إنتاج اليوم بأقل طاقة` | Compares clean / tilt / wait by net energy and asks for the best one. |
+| `Is it safe to tilt Panel B right now?` (after *Sensor fault*) | Refuses: motion is blocked until the data is valid. |
+| `Why is Panel B producing less than Panel A?` (after *Hot spot*) | Explains the thermal hot spot and asks for an inspection, not a cleaning. |
+
+The panel data in the web demo is **simulated** and labelled so. The weather/dust forecast and the AI planner are real.
+
+## Run locally
+
+```bash
+npm install
+npx expo start --web      # browser
+npx expo start            # phone: scan the QR code with Expo Go
+```
+
+## How it works
+
+```
+ goal ──► Claude Haiku planner ──► tools ──────────────────────────► approval card ──► ESP32 ──► evaluate
+          (server/, key hidden)    • get_panel_readings  (sensors)     (human, 2 min)    (re-checks
+                                   • get_weather_forecast (Open-Meteo)                    safety)
+                                   • compare_actions     (energy model)
+                                   • get_controller_status
+                                   • request_operator_approval
+```
+
+- **Real external tools:** Open-Meteo (weather + dust, `src/tools/weather.ts`) and the MQTT broker that reaches the physical controller (`src/transport/mqtt.ts`). Claude itself is reached through our own server.
+- **Decisions:** `src/agent.ts` computes expected power (PVWatts-style, temperature-corrected), residual loss against the clean baseline panel, and compares clean / tilt / wait by net energy over 24 h. It skips cleaning when rain is likely within 6 h or a dust peak is coming, and blocks motion in gusts above 45 km/h.
+- **Human approval:** every motion is a request that expires after 2 minutes. The ESP32 refuses commands without a valid, unexpired approval, during an emergency stop, or while busy.
+- **Evaluate:** after an approved action the app compares residual loss before and after, and the planner reports the result.
+- Without a planner server the app uses a built-in rule planner that runs the same tools in a fixed order, so the demo never depends on one service.
+
+## Connect the real rig
+
+Hardware: one ESP32, two small 6 V panels (A = clean baseline, B = servo wiper + servo tilt), 2 × INA219, BH1750, DS18B20, emergency-stop button. Wiring and flashing: [`firmware/README.md`](firmware/README.md).
+
+1. Create a free HiveMQ Cloud cluster and a username/password (or use the public test broker `broker.hivemq.com` with an unusual prefix).
+2. Flash `firmware/solarmind_proto/solarmind_proto.ino` with your WiFi, broker and prefix.
+3. App → **Settings → Real hardware (MQTT)**: `wss://<cluster>.s1.eu.hivemq.cloud:8884/mqtt`, same prefix, credentials, panel watts → **Save**.
+4. **Hardware** tab: the bring-up checklist turns green step by step. Wipe both panels, press **Calibrate**, then try **Test clean** / **Tilt** (each still needs approval).
+
+| Topic | Direction | Payload |
+|---|---|---|
+| `<prefix>/<A\|B>/telemetry` | ESP32 → app, 1 Hz | `{ts, voltage, current, irradiance, moduleTemp, ambientTemp, dust, tilt}` |
+| `<prefix>/B/status` | ESP32 → app (retained) | `{state, progress, endStopOk, windOk, estop, reason?}` |
+| `<prefix>/B/cmd` | app → ESP32 | `{id, action: clean\|tilt, targetTilt, approvedAt, expiresAt}` |
+| `<prefix>/estop` | app → ESP32 (retained) | `"1"` / `"0"` |
+
+## AI planner server
+
+`server/` is a Cloudflare Worker that holds the Claude API key, fixes the model (`claude-haiku-5-5`), the system prompt and the tool list, checks an optional app token, and serves the web app from the same address. Setup: [`server/README.md`](server/README.md).
+
+## Documents
+
+- [`docs/TECHNICAL.md`](docs/TECHNICAL.md): two-page technical description
+- [`docs/DATA.md`](docs/DATA.md): data sources (simulated + open data, no personal data)
+
+## Code map
+
+| Path | What |
+|---|---|
+| `App.tsx` | App shell and tabs |
+| `src/engine.ts` | State, decision loop, approvals, audit log, settings storage, calibration |
+| `src/planner.ts` | Goal → steps → tools → approval → evaluation (Claude or built-in) |
+| `src/agent.ts`, `src/pv.ts` | Diagnosis and the energy decision model |
+| `src/tools/weather.ts` | Open-Meteo weather and dust tool |
+| `src/transport/` | Simulator and MQTT link |
+| `src/screens/` | Overview, Panels, Agent, Hardware, Settings |
+| `server/` | Cloudflare Worker: Claude planner proxy, device hub for Wokwi and the real ESP32 (`src/hub.ts`), serves the website + tests |
+| `firmware/` | ESP32 sketches: Wokwi simulation, real rig over HTTP, real rig over MQTT |
+
+## License
+
+MIT, see `LICENSE`.

@@ -1,0 +1,5 @@
+# Wokwi installs these automatically
+ArduinoJson
+ESP32Servo
+OneWire
+DallasTemperature

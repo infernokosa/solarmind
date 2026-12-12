@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "SolarMind",
+    "slug": "solarmind",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.solarmind.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0B1220",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.solarmind.app"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "name": "SolarMind",
+      "output": "single",
+      "backgroundColor": "#0B1220"
+    },
+    "backgroundColor": "#0B1220",
+    "experiments": {
+      "baseUrl": ""
+    }
+  }
+}

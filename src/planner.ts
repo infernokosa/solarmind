@@ -1,0 +1,263 @@
+/**
+ * SolarMind planner: takes a goal from the user, lets Claude Haiku split it into steps,
+ * calls the app's tools (real panel data, Open-Meteo, the engineering model),
+ * and stops at a human-approval point before anything moves.
+ *
+ * Claude is reached through our small proxy (server/), which keeps the API key off the phone.
+ * Without a proxy, a built-in rule planner runs the same tools in a fixed order.
+ */
+import { useSyncExternalStore } from 'react';
+import type Anthropic from '@anthropic-ai/sdk';
+import { engine } from './engine';
+import { OPTIMAL_TILT } from './agent';
+import { PANEL } from './pv';
+import { weatherSummary } from './tools/weather';
+import type { PanelId, Proposal } from './types';
+
+export interface Step {
+  ts: number;
+  kind: 'goal' | 'plan' | 'tool' | 'result' | 'approval' | 'answer' | 'error' | 'update';
+  text: string;
+  detail?: string;
+}
+
+export interface PlannerState {
+  running: boolean;
+  goal?: string;
+  steps: Step[];
+  engine: 'claude' | 'builtin';
+  waitingOn?: string; // proposal id awaiting approval
+}
+
+const MAX_TURNS = 10;
+
+const round = (v: number | null | undefined, d = 2) => (typeof v === 'number' && Number.isFinite(v) ? +v.toFixed(d) : null);
+
+async function runTool(name: string, input: any): Promise<{ text: string; isError?: boolean; proposalId?: string }> {
+  const st = engine.state;
+  switch (name) {
+    case 'get_panel_readings': {
+      const panels = (['A', 'B'] as PanelId[]).map((id) => {
+        const t = st.telemetry[id], a = st.analysis[id];
+        if (!t || !a) return { panel: id, available: false };
+        return {
+          panel: id, role: id === 'A' ? 'fixed clean baseline' : 'cleanable + tiltable',
+          data: t.source, ageSeconds: Math.round((Date.now() - t.ts) / 1000),
+          voltageV: round(t.voltage), currentA: round(t.current, 3), powerW: round(a.powerMeasured, 3), expectedCleanPowerW: round(a.powerExpected, 3),
+          residualLossNowPct: a.residualLoss === null ? null : round(a.residualLoss * 100, 1),
+          residualLossAvgPct: round((engine.rAvgPublic(id) ?? NaN) * 100, 1),
+          irradianceWm2: round(t.irradiance, 0), moduleTempC: round(t.moduleTemp, 1), dustUgm3: round(t.dust, 0), dustSource: t.dustSource ?? 'sensor', tiltDeg: round(t.tilt, 1),
+          health: a.health, likelyCause: a.lossCause, maintenance: a.maintenance, notes: a.notes,
+          hotspotDeltaC: round(a.hotspotDelta, 1),
+        };
+      });
+      return { text: JSON.stringify({ panels, optimalTiltDeg: OPTIMAL_TILT, ratedPanelW: PANEL.ratedW, lossEvaluatedAboveWm2: PANEL.irradianceThreshold }) };
+    }
+    case 'get_weather_forecast': {
+      try {
+        const w = await engine.refreshWeather();
+        return { text: JSON.stringify({ source: 'Open-Meteo (live)', site: st.settings.site.name, summary: weatherSummary(w), now: w.now, next12h: w.next12h, usedInDecisions: st.settings.useWeather }) };
+      } catch (e: any) {
+        return { text: `Open-Meteo request failed: ${e?.message ?? e}`, isError: true };
+      }
+    }
+    case 'compare_actions': {
+      const p = engine.planNow();
+      if (!p) return { text: JSON.stringify({ recommendation: 'wait', reason: 'No clear net benefit, low light, or not enough data yet. Keep monitoring.' }) };
+      return {
+        text: JSON.stringify({
+          recommendation: p.action, title: p.title, reason: p.reason, targetTilt: p.targetTilt,
+          expectedGainWh24h: round(p.expectedGainWh), motorEnergyWh: round(p.interventionWh), netWh: round(p.netWh), confidence: round(p.confidence),
+          alternatives: p.alternatives.map((a) => ({ ...a, netWh: round(a.netWh) })), safety: p.safety,
+        }),
+      };
+    }
+    case 'get_controller_status': {
+      const t = st.telemetry.B;
+      const waiting = st.proposals.find((p) => p.status === 'pending' || p.status === 'executing');
+      return {
+        text: JSON.stringify({
+          mode: st.settings.mode === 'mqtt' ? 'real hardware over MQTT'
+            : st.settings.mode === 'cloud' ? (st.settings.cloudSource === 'real' ? 'real ESP32 rig via the SolarMind server' : `ESP32 simulated on ${st.settings.cloudSource === 'mokxi' ? 'Mokxi' : 'Wokwi'} via the SolarMind server (simulated readings; dust on Panel B is virtual)`)
+            : 'built-in simulator',
+          link: st.link, dataAgeSeconds: t ? Math.round((Date.now() - t.ts) / 1000) : null,
+          actuator: st.status.B ?? null, safetyBlocked: st.safety.blocked, safetyReasons: st.safety.reasons,
+          waitingRequest: waiting ? { id: waiting.id, title: waiting.title, status: waiting.status } : null,
+        }),
+      };
+    }
+    case 'request_operator_approval': {
+      const action = input?.action;
+      if (action !== 'clean' && action !== 'tilt' && action !== 'inspect') return { text: 'action must be clean, tilt or inspect', isError: true };
+      const r = engine.requestAction(action, { targetTilt: typeof input.target_tilt === 'number' ? input.target_tilt : undefined, reason: String(input.reason ?? '').slice(0, 400), origin: 'planner' });
+      if (typeof r === 'string') return { text: `Not queued: ${r}`, isError: true };
+      return { text: `Approval requested (id ${r.id}): "${r.title}". The operator has 2 minutes to approve or reject in the app. Nothing has moved. Stop here and summarise; you will get an update when it finishes.`, proposalId: r.id };
+    }
+    default:
+      return { text: `Unknown tool ${name}`, isError: true };
+  }
+}
+
+const TOOL_LABEL: Record<string, string> = {
+  get_panel_readings: 'Read panel sensors',
+  get_weather_forecast: 'Open-Meteo forecast',
+  compare_actions: 'Engineering decision model',
+  get_controller_status: 'Controller & safety status',
+  request_operator_approval: 'Ask operator for approval',
+};
+
+class Planner {
+  private listeners = new Set<() => void>();
+  private messages: Anthropic.MessageParam[] = [];
+  private unsub?: () => void;
+  state: PlannerState = { running: false, steps: [], engine: 'builtin' };
+
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+  private set(p: Partial<PlannerState>) {
+    this.state = { ...this.state, ...p };
+    this.listeners.forEach((l) => l());
+  }
+  private step(kind: Step['kind'], text: string, detail?: string) {
+    this.set({ steps: [...this.state.steps, { ts: Date.now(), kind, text, detail }] });
+  }
+
+  async run(goal: string) {
+    if (this.state.running || !goal.trim()) return;
+    const useClaude = !!engine.state.settings.plannerUrl;
+    this.unsub?.();
+    this.set({ running: true, goal, steps: [], engine: useClaude ? 'claude' : 'builtin', waitingOn: undefined });
+    this.step('goal', goal);
+    engine.addLog('decision', `Goal from operator: ${goal}`);
+    try {
+      if (useClaude) {
+        this.messages = [{ role: 'user', content: goal }];
+        try {
+          await this.loop();
+        } catch (e: any) {
+          this.step('error', e?.message ?? String(e));
+          if (this.state.waitingOn) return;
+          this.set({ engine: 'builtin' });
+          this.step('update', 'Claude is unreachable, so the built-in planner takes over with the same tools.');
+          await this.builtin(goal);
+        }
+      } else {
+        await this.builtin(goal);
+      }
+    } catch (e: any) {
+      this.step('error', e?.message ?? String(e));
+    } finally {
+      this.set({ running: false });
+    }
+  }
+
+  /** Manual agentic loop (so we control the approval pause). */
+  private async loop() {
+    for (let turn = 0; turn < MAX_TURNS; turn++) {
+      const msg = await callProxy(this.messages);
+      this.messages.push({ role: 'assistant', content: msg.content as any });
+      for (const b of msg.content) if (b.type === 'text' && b.text.trim()) this.step(turn === 0 && msg.stop_reason === 'tool_use' ? 'plan' : 'answer', b.text.trim());
+      if (msg.stop_reason === 'refusal') {
+        this.step('error', 'The model declined this request.');
+        return;
+      }
+      if (msg.stop_reason === 'max_tokens') {
+        this.step('error', 'The model ran out of room for this answer. Try a shorter goal.');
+        return;
+      }
+      if (msg.stop_reason !== 'tool_use') return;
+      const results: Anthropic.ToolResultBlockParam[] = [];
+      for (const b of msg.content) {
+        if (b.type !== 'tool_use') continue;
+        const r = await runTool(b.name, b.input);
+        engine.addLog('tool', `${TOOL_LABEL[b.name] ?? b.name}${r.isError ? ' (failed)' : ''}`);
+        this.step(b.name === 'request_operator_approval' && !r.isError ? 'approval' : 'tool', TOOL_LABEL[b.name] ?? b.name, r.text);
+        if (r.proposalId) this.watch(r.proposalId);
+        results.push({ type: 'tool_result', tool_use_id: b.id, content: r.text, is_error: r.isError || undefined });
+      }
+      this.messages.push({ role: 'user', content: results });
+    }
+    this.step('error', `Stopped after ${MAX_TURNS} model turns.`);
+  }
+
+  /** Evaluate stage: when the approved action finishes, tell the model and let it judge the result. */
+  private watch(id: string) {
+    this.set({ waitingOn: id });
+    this.unsub = engine.onProposalChange(async (p: Proposal) => {
+      if (p.id !== id || p.status === 'pending' || p.status === 'executing' || p.status === 'approved') return;
+      this.unsub?.();
+      this.set({ waitingOn: undefined });
+      const update = `Update: request ${p.id} ("${p.title}") is now ${p.status}. ${p.outcome ?? ''}`;
+      this.step('update', update);
+      if (this.state.engine !== 'claude' || this.state.running) return;
+      this.set({ running: true });
+      try {
+        this.messages.push({ role: 'user', content: `${update}\nCheck the panel readings again if useful, then give a short final evaluation in my language.` });
+        await this.loop();
+      } catch (e: any) {
+        this.step('error', e?.message ?? String(e));
+      } finally {
+        this.set({ running: false });
+      }
+    });
+  }
+
+  /** Same tools, fixed order: used when no Claude proxy is configured. */
+  private async builtin(goal: string) {
+    const ar = /[؀-ۿ]/.test(goal);
+    this.step('plan', ar
+      ? '1. قراءة حساسات اللوحين\n2. جلب توقعات الطقس والغبار من Open-Meteo\n3. فحص حالة المتحكم والأمان\n4. مقارنة الخيارات بالطاقة الصافية\n5. طلب موافقة إذا في فائدة'
+      : '1. Read both panels\n2. Get the Open-Meteo weather and dust forecast\n3. Check controller and safety status\n4. Compare actions by net energy\n5. Ask for approval if there is a net benefit');
+    for (const name of ['get_panel_readings', 'get_weather_forecast', 'get_controller_status', 'compare_actions']) {
+      const r = await runTool(name, {});
+      engine.addLog('tool', TOOL_LABEL[name]);
+      this.step('tool', TOOL_LABEL[name], r.text);
+    }
+    const p = engine.planNow();
+    if (p && (p.action === 'clean' || p.action === 'tilt' || p.action === 'inspect')) {
+      const r = await runTool('request_operator_approval', { action: p.action, target_tilt: p.targetTilt, reason: p.reason });
+      this.step(r.isError ? 'tool' : 'approval', TOOL_LABEL.request_operator_approval, r.text);
+      if (r.proposalId) this.watch(r.proposalId);
+      this.step('answer', ar ? `القرار: ${p.title}. بستنى موافقتك بالتطبيق.` : `Decision: ${p.title}. Waiting for your approval.`);
+    } else if (p?.action === 'safe_stop') {
+      this.step('answer', ar ? `الحركة موقوفة لأسباب أمان: ${p.safety.reasons.join('، ')}` : `Motion is blocked for safety: ${p.safety.reasons.join(', ')}`);
+    } else {
+      this.step('answer', ar ? 'ما في فائدة صافية من أي حركة هلّق. رح أضل أراقب.' : 'No action has a net benefit right now. I will keep monitoring.');
+    }
+  }
+
+  clear() {
+    if (this.state.running) return;
+    this.unsub?.();
+    this.set({ steps: [], goal: undefined, waitingOn: undefined });
+  }
+}
+
+async function callProxy(messages: Anthropic.MessageParam[]): Promise<Anthropic.Message> {
+  const { plannerUrl, plannerToken } = engine.state.settings;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 60_000);
+  try {
+    const res = await fetch(`${plannerUrl.replace(/\/$/, '')}/v1/plan-step`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(plannerToken ? { 'X-SolarMind-Token': plannerToken } : {}) },
+      body: JSON.stringify({ messages }), // the server owns the system prompt and tool list
+      signal: ctl.signal,
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`Planner server ${res.status}: ${body?.error ?? res.statusText}`);
+    return body as Anthropic.Message;
+  } catch (e: any) {
+    if (e?.name === 'AbortError') throw new Error('Planner server did not answer within 60 s');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export const planner = new Planner();
+export function usePlanner<T>(sel: (s: PlannerState) => T): T {
+  return useSyncExternalStore(planner.subscribe, () => sel(planner.state));
+}
