@@ -171,7 +171,7 @@ export function Settings() {
       <Card title="SolarMind server (AI agent + ESP32 link)">
         <Field label="Server URL, e.g. https://solarmind-planner.<you>.workers.dev (empty on the website: it uses its own server)" value={draft.plannerUrl} onChange={(v) => setDraft({ ...draft, plannerUrl: v })} />
         <Field label="App token (APP_TOKEN on the server)" secure value={draft.plannerToken} onChange={(v) => setDraft({ ...draft, plannerToken: v })} />
-        <Text style={s.dim}>The Claude API key stays on the server (see server/README.md). Leave empty in the phone app to use the built-in planner (and the built-in simulator). Safety checks always run in the app and on the ESP32, never in the model.</Text>
+        <Text style={s.dim}>The AI model key stays on the server (see server/README.md). Leave empty in the phone app to use the built-in planner (and the built-in simulator). Safety checks always run in the app and on the ESP32, never in the model.</Text>
       </Card>
 
       <Button big title="Save and reconnect" onPress={apply} />

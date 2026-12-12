@@ -191,7 +191,7 @@ export function Test() {
       <View onLayout={(e) => (resultY.current = e.nativeEvent.layout.y)}>{res ? <Result r={res.r} input={res.input} /> : null}</View>
 
       {askedClaude && pl.steps.length ? (
-        <Card title={pl.engine === 'claude' ? 'AI agent (Claude Haiku)' : 'Built-in planner'} right={pl.running ? <ActivityIndicator color={C.sun} /> : null}>
+        <Card title={pl.engine === 'claude' ? `AI agent (${pl.model ?? 'AI'})` : 'Built-in planner'} right={pl.running ? <ActivityIndicator color={C.sun} /> : null}>
           {pl.steps.map((x, i) => <StepRow key={i} st={x} />)}
         </Card>
       ) : null}

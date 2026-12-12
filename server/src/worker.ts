@@ -22,10 +22,13 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { SYSTEM, TOOLS } from './spec';
 import { HubObject } from './hub';
+import { qwenStep, QWEN_MODEL, type AiBinding } from './qwen';
 export { HubObject };
 
 export interface Env {
-  ANTHROPIC_API_KEY: string;
+  ANTHROPIC_API_KEY?: string;
+  LLM?: string; // 'qwen' → Qwen 3 on Cloudflare Workers AI (binding AI); otherwise Claude
+  AI?: AiBinding;
   APP_TOKEN?: string;
   ASSETS?: { fetch: (req: Request) => Promise<Response> }; // the exported web app (../dist), if deployed with it
   DEVICE_KEY?: string;
@@ -46,14 +49,16 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 export async function handle(req: Request, env: Env, client?: Anthropic): Promise<Response> {
   const url = new URL(req.url);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-  if (req.method === 'GET' && url.pathname === '/health') return json({ ok: true, model: MODEL, keyConfigured: !!env.ANTHROPIC_API_KEY, hub: !!env.HUB, tokenRequired: !!env.APP_TOKEN });
+  const qwen = env.LLM === 'qwen';
+  if (req.method === 'GET' && url.pathname === '/health') return json({ ok: true, model: qwen ? QWEN_MODEL : MODEL, keyConfigured: qwen ? !!env.AI : !!env.ANTHROPIC_API_KEY, hub: !!env.HUB, tokenRequired: !!env.APP_TOKEN });
   if (url.pathname.startsWith('/api/')) return hubRoute(req, url, env);
   if (req.method !== 'POST' || url.pathname !== '/v1/plan-step') {
     if (env.ASSETS && req.method === 'GET') return env.ASSETS.fetch(req); // serve the web app
     return json({ error: 'not found' }, 404);
   }
   if (env.APP_TOKEN && req.headers.get('X-SolarMind-Token') !== env.APP_TOKEN) return json({ error: 'bad app token' }, 401);
-  if (!env.ANTHROPIC_API_KEY && !client) return json({ error: 'ANTHROPIC_API_KEY is not set on the server' }, 500);
+  if (qwen && !env.AI) return json({ error: 'Workers AI binding (AI) is not set on the server' }, 500);
+  if (!qwen && !env.ANTHROPIC_API_KEY && !client) return json({ error: 'ANTHROPIC_API_KEY is not set on the server' }, 500);
 
   const raw = await req.text();
   if (raw.length > MAX_BODY) return json({ error: 'request too large' }, 413);
@@ -66,6 +71,15 @@ export async function handle(req: Request, env: Env, client?: Anthropic): Promis
   if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_MESSAGES) return json({ error: `messages must be an array of 1–${MAX_MESSAGES}` }, 400);
   if (messages.some((m) => m?.role !== 'user' && m?.role !== 'assistant')) return json({ error: 'only user and assistant messages are accepted' }, 400);
 
+  if (qwen) {
+    try {
+      return json(await qwenStep(env.AI!, messages as any));
+    } catch (e) {
+      const m = String((e as Error)?.message ?? e);
+      if (/4006|neurons|daily|quota|limit/i.test(m)) return json({ error: 'Qwen daily free limit reached, try again later' }, 429);
+      return json({ error: `Qwen (Workers AI) error: ${m.slice(0, 200)}` }, 502);
+    }
+  }
   const anthropic = client ?? new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   try {
     const msg = await anthropic.messages.create({

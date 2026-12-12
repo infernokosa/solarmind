@@ -28,7 +28,8 @@ export interface PlannerState {
   running: boolean;
   goal?: string;
   steps: Step[];
-  engine: 'claude' | 'builtin';
+  engine: 'claude' | 'builtin'; // 'claude' = the server's AI model (Claude or Qwen 3)
+  model?: string; // display name of the server's model, from /health
   waitingOn?: string; // proposal id awaiting approval
 }
 
@@ -170,6 +171,17 @@ class Planner {
     this.set({ steps: [...this.state.steps, { ts: Date.now(), kind, text, detail }] });
   }
 
+  /** Asks the server which model it runs, for the labels in the app. */
+  async refreshModel() {
+    const url = engine.state.settings.plannerUrl;
+    if (!url) return;
+    try {
+      const h = await (await fetch(`${url.replace(/\/$/, '')}/health`)).json();
+      const m = String(h?.model ?? '');
+      this.set({ model: /qwen/i.test(m) ? 'Qwen 3' : /claude/i.test(m) ? 'Claude Haiku' : m || undefined });
+    } catch {}
+  }
+
   async run(goal: string, ctx: { caseInput?: CaseInput } = {}) {
     if (this.state.running || !goal.trim()) return;
     const useClaude = !!engine.state.settings.plannerUrl;
@@ -179,16 +191,17 @@ class Planner {
     engine.addLog('decision', `Goal from operator: ${goal}`);
     try {
       if (useClaude) {
+        if (!this.state.model) await this.refreshModel();
         this.messages = [{ role: 'user', content: goal }];
         try {
           await this.loop();
         } catch (e: any) {
           const msg = String(e?.message ?? e);
-          if (/ 401/.test(msg)) this.step('update', 'Claude is not connected on this device (open the app from the judge link that includes the access key).');
+          if (/ 401/.test(msg)) this.step('update', 'The AI planner is not connected on this device (open the app from the judge link that includes the access key).');
           else this.step('error', msg);
           if (this.state.waitingOn) return;
           this.set({ engine: 'builtin' });
-          this.step('update', 'Claude is unreachable, so the built-in planner takes over with the same tools.');
+          this.step('update', 'The AI planner is unreachable, so the built-in planner takes over with the same tools.');
           await this.builtin(goal, ctx);
         }
       } else {

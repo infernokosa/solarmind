@@ -5,8 +5,9 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "cd .. && npx expo export --platform web && cd server && wrangler deploy",
+    "deploy:qwen": "cd .. && npx expo export --platform web && cd server && wrangler deploy -c wrangler.qwen.toml",
     "typecheck": "tsc --noEmit",
-    "test": "tsx test/worker.test.ts && tsx test/hub.test.ts"
+    "test": "tsx test/worker.test.ts && tsx test/hub.test.ts && tsx test/qwen.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0"

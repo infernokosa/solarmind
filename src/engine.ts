@@ -16,7 +16,7 @@ export interface Settings {
   mode: 'simulator' | 'mqtt' | 'cloud'; // cloud = ESP32 (Wokwi or real) through our own server
   cloudSource: CloudSource; // which ESP32 the cloud mode follows: 'wokwi' (simulated) or 'real'
   mqtt: MqttConfig;
-  plannerUrl: string; // SolarMind planner proxy (server/), which holds the Claude API key
+  plannerUrl: string; // SolarMind planner proxy (server/), which holds the AI model access
   plannerToken: string; // shared app token the proxy checks (APP_TOKEN)
   site: { name: string; lat: number; lon: number };
   useWeather: boolean; // let the Open-Meteo forecast affect decisions
@@ -496,7 +496,7 @@ class Engine {
     const daily = PANEL.ratedW * PANEL.dailyYieldKWhPerKWp;
     const gain = action === 'clean' ? Math.max(0, r - 0.02) * daily : 0;
     const cost = action === 'clean' ? PANEL.cleanEnergyWh : action === 'tilt' ? PANEL.tiltEnergyWh : 0;
-    const who = origin === 'planner' ? 'Planned by SolarMind (Claude)' : 'Requested by you';
+    const who = origin === 'planner' ? 'Planned by SolarMind (AI agent)' : 'Requested by you';
     const prop: Proposal = {
       id: Math.random().toString(36).slice(2, 10), createdAt: now, expiresAt: now + 120_000, panel: 'B',
       action, targetTilt, status: 'pending', origin,

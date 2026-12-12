@@ -6,7 +6,7 @@ import type { Proposal } from '../types';
 import { Button, Card, Pill, s } from './ui';
 
 const wh = (v: number) => (Math.abs(v) < 1 ? v.toFixed(2) : v.toFixed(1));
-const originLabel = { rules: 'agent rules', planner: 'Claude plan', manual: 'manual' } as const;
+const originLabel = { rules: 'agent rules', planner: 'AI plan', manual: 'manual' } as const;
 
 const statusColor: Record<Proposal['status'], string> = {
   pending: C.sun, approved: C.info, executing: C.info, done: C.good, rejected: C.dim, expired: C.dim, failed: C.bad,

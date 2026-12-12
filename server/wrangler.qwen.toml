@@ -1,0 +1,26 @@
+# Qwen 3 version of the SolarMind server: same app, same tools, the planner runs on
+# Qwen 3 through Cloudflare Workers AI (no extra API key). Deploy: npm run deploy:qwen
+name = "solarmind-qwen"
+main = "src/worker.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+LLM = "qwen"
+
+[ai]
+binding = "AI"
+
+[assets]
+directory = "../dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/v1/*", "/api/*", "/health"]
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "HubObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["HubObject"]

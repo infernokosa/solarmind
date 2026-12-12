@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useEngine } from '../engine';
 import { planner, usePlanner, type Step } from '../planner';
@@ -49,10 +49,11 @@ export function Agent() {
   const pl = usePlanner((x) => x);
   const [goal, setGoal] = useState(EXAMPLES[0]);
   const claude = !!st.settings.plannerUrl;
+  useEffect(() => { planner.refreshModel(); }, [st.settings.plannerUrl]);
 
   return (
     <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 30 }}>
-      <Card title="Give SolarMind a goal" right={<Pill text={claude ? 'Claude Haiku' : 'Built-in planner'} color={claude ? C.good : C.dim} />}>
+      <Card title="Give SolarMind a goal" right={<Pill text={claude ? pl.model ?? 'AI agent' : 'Built-in planner'} color={claude ? C.good : C.dim} />}>
         <TextInput value={goal} onChangeText={setGoal} placeholder="مثلاً: هل اللوح بحاجة تنظيف؟" placeholderTextColor={C.dim} multiline
           style={{ color: C.text, backgroundColor: C.cardHi, borderRadius: 10, padding: 10, minHeight: 48, fontSize: 15, writingDirection: rtl(goal) }} />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
@@ -68,7 +69,7 @@ export function Agent() {
         </View>
         <Text style={[s.dim, { marginTop: 8 }]}>
           {claude
-            ? 'Claude splits the goal into steps, calls the tools (panel sensors, Open-Meteo, the engineering model) and stops at your approval before anything moves.'
+            ? `${pl.model ?? 'The AI model'} splits the goal into steps, calls the tools (panel sensors, Open-Meteo, the engineering model) and stops at your approval before anything moves.`
             : 'No planner server set (Settings → AI planner), so the built-in planner runs the same tools in a fixed order.'}
         </Text>
       </Card>
