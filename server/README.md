@@ -44,7 +44,7 @@ Claude version (`wrangler.toml`, worker `solarmind-planner`): `npx wrangler secr
 
 Check: `/health` → `{"ok":true,"model":"@cf/qwen/qwen3.8-27b","keyConfigured":true}`.
 
-Open the server URL: the app finds the planner on the same server by itself (Agent tab shows "Qwen 3"), once the device has the app token.
+Open the server URL: the app finds the planner on the same server by itself (the Ask AI tab shows "Qwen 3", or "Claude Haiku (backup)" when Qwen's daily limit is used up), once the device has the app token.
 
 - Give judges `https://<server>/?planner=https://<server>&token=<APP_TOKEN>` so the token is filled in.
 - On the phone app (Expo Go): **Settings → SolarMind server** → paste the URL (and token) → **Save**.

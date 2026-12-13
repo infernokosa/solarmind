@@ -10,8 +10,8 @@ Built by **Team ROOTICE** for RoboCraft 2.0.0, Green Economy & Energy track (pha
 
 1. Open the web app: **https://solarmind-planner.solarmind-planner.workers.dev** (or run it locally, below).
    This public link runs the AI planner (Qwen 3, with a Claude Haiku backup) within a shared daily allowance; after that it falls back to the built-in planner (same tools, same approval point). The judge link in our submission form skips the allowance.
-2. **Agent** tab → pick an example goal, e.g. `هل لوح B بحاجة تنظيف اليوم؟`, press **Run**.
-3. Watch the steps: the plan, each tool call (tap one to see the data it returned), then the **approval point**.
+2. The app opens on **Ask AI**: type a question or tap an example, e.g. `هل لوح B بحاجة تنظيف اليوم؟`, and press **Ask / اسأل**.
+3. The short answer appears in a card. Open **How it got there** to see the steps: the plan, each tool call (tap one to see the data it returned), then the **approval point**.
 4. Press **Approve** on the request card. The simulated rig moves, and the agent reports the measured result.
 5. **Settings → Demo scenarios** → try *Dust storm*, *Hot spot*, *Sensor fault*, *Link lost*, then ask the agent again.
 6. **Test** tab → type **your own case** (sunlight, dirt, dust, tilt, rain, wind, faults) and press **Decide**, or **Ask the AI agent** to have the AI planner (Qwen 3) explain it. Press **Run all 30 cases** for the held-out test set.
