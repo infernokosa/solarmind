@@ -140,4 +140,13 @@ async function hubRoute(req: Request, url: URL, env: Env): Promise<Response> {
   return out;
 }
 
-export default { fetch: (req: Request, env: Env) => handle(req, env) };
+// never let an uncaught error reach the browser without CORS headers (Safari shows that as "Load failed")
+export default {
+  fetch: async (req: Request, env: Env) => {
+    try {
+      return await handle(req, env);
+    } catch (e) {
+      return json({ error: `server error: ${String((e as Error)?.message ?? e).slice(0, 200)}` }, 500);
+    }
+  },
+};

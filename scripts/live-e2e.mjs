@@ -26,18 +26,27 @@ page.on('response', async (r) => {
 
 await page.goto(`${base}/?planner=${encodeURIComponent(base)}&token=${encodeURIComponent(token)}`, { waitUntil: 'networkidle' });
 await page.waitForTimeout(2500);
-await page.getByText('Agent', { exact: true }).first().click();
+await page.getByText('Ask AI', { exact: true }).first().click();
 await page.waitForTimeout(1500);
 const box = page.locator('textarea').first();
 await box.fill(goal);
-await page.getByText('Run', { exact: true }).first().click();
-console.log(`[${at()}] pressed Run with goal: ${goal}`);
+await page.getByText('Ask / اسأل', { exact: true }).first().click();
+console.log(`[${at()}] pressed Ask with goal: ${goal}`);
 for (let i = 0; i < 12; i++) {
   await page.waitForTimeout(10000);
   const txt = await page.locator('body').innerText();
-  const steps = txt.slice(txt.indexOf('Steps')).slice(0, 2500);
-  console.log(`\n[${at()}] ---- screen (Steps card) ----\n${mask(steps)}`);
-  if (/waiting for your approval|Approve|Decision|القرار|الملخص|Summary/i.test(steps) && !(await page.getByText('Working…').count())) break;
+  const steps = txt.slice(Math.max(0, txt.indexOf('Clear'))).slice(0, 2500);
+  console.log(`\n[${at()}] ---- screen (answer and steps) ----\n${mask(steps)}`);
+  if (!(await page.getByText('Working…').count())) break;
+}
+// open the folded steps so the full agent trace is printed
+const fold = page.getByText(/How it got there/).first();
+if (await fold.count()) {
+  const t = await page.locator('body').innerText();
+  if (!/TOOL/.test(t)) await fold.click();
+  await page.waitForTimeout(500);
+  const t2 = await page.locator('body').innerText();
+  console.log(`\n---- steps ----\n${mask(t2.slice(t2.indexOf('How it got there')).slice(0, 2500))}`);
 }
 const tabBox = await page.getByText('Settings', { exact: true }).last().boundingBox();
 console.log(`\ntab bar: Settings tab at y=${tabBox ? Math.round(tabBox.y) : 'missing'} of viewport height ${page.viewportSize().height}`);

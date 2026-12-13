@@ -227,10 +227,10 @@ class Planner {
         } catch (e: any) {
           const msg = String(e?.message ?? e);
           if (/ 401/.test(msg)) this.step('update', 'The AI planner is not connected on this device (open the app from the judge link that includes the access key).');
-          else this.step('error', msg);
+          else if (!/load failed|failed to fetch|network/i.test(msg)) this.step('error', msg);
           if (this.state.waitingOn) return;
           this.set({ engine: 'builtin' });
-          this.step('update', 'The AI planner is unreachable, so the built-in planner takes over with the same tools.');
+          this.step('update', 'The connection to the AI planner dropped, so the built-in planner answers with the same tools.');
           await this.builtin(goal, ctx);
         }
       } else {
@@ -324,14 +324,14 @@ class Planner {
       if (!pct && v.lossPct < 5) {
         example = true;
         // a nearly clean panel: say so, then show what a typical dusty week (15 %) is worth
-        this.step('update', ar ? `لوح B شبه نظيف هلّق (خسارة ${v.lossPct}%)، فالتنظيف هلّق ما بيستاهل. هاي قيمة التنظيف لما الغبار يوصل 15%:` : `Panel B is nearly clean now (${v.lossPct}% loss), so cleaning now is not worth it. Here is what cleaning is worth at a typical 15% dust loss:`);
+        this.step('update', ar ? `لوح B نظيف تقريباً هلّق (خسارة ${v.lossPct}%)، فالتنظيف هلّق ما بيستاهل.` : `Panel B is nearly clean now (${v.lossPct}% loss), so cleaning now is not worth it.`);
         r = await runTool('estimate_savings', { ...(kwp ? { plant_kwp: +kwp[1] } : {}), loss_pct: 15 });
         this.step('tool', TOOL_LABEL.estimate_savings, r.text);
         v = JSON.parse(r.text);
       }
       this.step('answer', ar
-        ? `بخسارة ${v.lossPct}% (${example ? 'مثال لأسبوع مغبّر' : v.basis === 'loss given by the operator' ? 'اللي حكيتها' : v.basis.startsWith('live') ? 'الحالية على لوح B' : 'مثال'})، تنظيف محطة ${v.plant.kWp} kWp بيرجّع حوالي ${v.plant.recoveredKWhPerDay} kWh باليوم، يعني ${v.plant.jodPerDay} دينار و${v.plant.co2KgPerDay} كغ CO₂ باليوم، وحوالي ${v.plant.jodPerWeek} دينار بالأسبوع (صافي ${v.plant.netJodPerWeekAfterOneClean} بعد كلفة الروبوت). والأهم إنه بننظف بالوقت الصح بس: باختبار الـ30 حالة الوكيل صح 30/30، والتنظيف كل 7 أيام صح 11/30. هذه تقديرات من افتراضات المرحلة الأولى.`
-        : `At ${v.lossPct}% loss (${example ? 'example: a dusty week' : v.basis}), cleaning a ${v.plant.kWp} kWp plant recovers about ${v.plant.recoveredKWhPerDay} kWh/day: ${v.plant.jodPerDay} JOD and ${v.plant.co2KgPerDay} kg CO₂ per day, about ${v.plant.jodPerWeek} JOD per week (net ${v.plant.netJodPerWeekAfterOneClean} after the robot cost). It also cleans only at the right time: in our 30-case test the agent was right 30/30, cleaning every 7 days 11/30. Estimates from the phase-1 constants.`);
+        ? `تنظيف محطة ${v.plant.kWp} kWp بيوفّر حوالي ${v.plant.jodPerWeek} دينار بالأسبوع (صافي ${v.plant.netJodPerWeekAfterOneClean} بعد كلفة الروبوت) و${v.plant.co2KgPerDay} كغ CO₂ باليوم${example ? '، لما الغبار يوصل 15%' : ` (الخسارة ${v.lossPct}%)`}. هاد تقدير تقريبي.`
+        : `Cleaning a ${v.plant.kWp} kWp plant saves about ${v.plant.jodPerWeek} JOD a week (net ${v.plant.netJodPerWeekAfterOneClean} after the robot cost) and ${v.plant.co2KgPerDay} kg CO₂ a day${example ? ', at a typical 15% dust loss' : ` (at ${v.lossPct}% loss)`}. This is an estimate.`);
       return;
     }
     if (!ctx.caseInput) {
@@ -508,7 +508,21 @@ function aboutAnswer(ar: boolean, smallTalk = false) {
 /** Questions about the app itself: answered directly instead of running the rig tools. */
 const ABOUT_RE = /(how are you|how's it going|^thanks?\b|كيفك|كيف حالك|كيف الحال|شو أخبارك|شو اخبارك|شلونك|^شكرا|^يسلمو|who (made|built|created|are)|what are you|what is (this|solarmind)|your name|^(hi|hello|hey)\b|مين (عمل|سوّى|سوى|صمم|برمج|انت|إنت|أنت)|من (صنع|عمل|صمم|برمج|أنت)|شو (هذا|هاد|هاظ) (البرنامج|التطبيق)|شو اسمك|ما اسمك|^(مرحبا|هلا|السلام))/i;
 
+/** A dropped mobile connection (Safari: "Load failed") or a brief server hiccup is retried twice before giving up. */
 async function callProxy(messages: Anthropic.MessageParam[]): Promise<Anthropic.Message> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await callProxyOnce(messages);
+    } catch (e: any) {
+      const msg = String(e?.message ?? e);
+      const retryable = e?.name === 'TypeError' || /load failed|failed to fetch|network|Planner server 5\d\d/i.test(msg);
+      if (!retryable || attempt >= 2) throw e;
+      await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
+    }
+  }
+}
+
+async function callProxyOnce(messages: Anthropic.MessageParam[]): Promise<Anthropic.Message> {
   const { plannerUrl, plannerToken } = engine.state.settings;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 60_000);

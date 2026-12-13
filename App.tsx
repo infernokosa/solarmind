@@ -24,9 +24,9 @@ import { Test } from './src/screens/Test';
 import { Plant } from './src/screens/Plant';
 
 const TABS = [
+  { id: 'agent', label: 'Ask AI', C: Agent },
   { id: 'home', label: 'Overview', C: Overview },
   { id: 'panels', label: 'Panels', C: Panels },
-  { id: 'agent', label: 'Agent', C: Agent },
   { id: 'test', label: 'Test', C: Test },
   { id: 'plant', label: '60 panels', C: Plant },
   { id: 'hw', label: 'Hardware', C: Hardware },
@@ -46,7 +46,7 @@ function Logo() {
 }
 
 function Shell() {
-  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('home');
+  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('agent');
   const link = useEngine((s) => s.link);
   const mode = useEngine((s) => s.settings.mode);
   const cloudSource = useEngine((s) => s.settings.cloudSource);
