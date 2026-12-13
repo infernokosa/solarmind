@@ -52,6 +52,7 @@ for (const lc of CASES.filter((x) => !only || x.id === only)) {
   const q = `A judge describes this situation for Panel B: ${describeCase(lc.input)}. What should SolarMind do? End your answer with one line "DECISION: clean|tilt|wait|inspect|safe_stop".`;
   const messages: any[] = [{ role: 'user', content: q }];
   const used: string[] = [];
+  const inputs: string[] = [];
   let text = '';
   let model = '';
   for (let i = 0; i < 6; i++) {
@@ -65,6 +66,7 @@ for (const lc of CASES.filter((x) => !only || x.id === only)) {
       role: 'user',
       content: calls.map((c: any) => {
         used.push(c.name);
+        if (c.name === 'evaluate_case') inputs.push(JSON.stringify(c.input));
         const out = c.name === 'evaluate_case' ? evaluateTool(c.input) : JSON.stringify({ error: 'Only evaluate_case is available in this offline test case.' });
         return { type: 'tool_result', tool_use_id: c.id, content: out };
       }),
@@ -74,7 +76,7 @@ for (const lc of CASES.filter((x) => !only || x.id === only)) {
   const got = (m ? m[1].toLowerCase() : '?') as Decision | '?';
   const ok = got !== '?' && isCorrect(lc.expected, got as Decision);
   rows.push({ id: lc.id, title: lc.title, expected: lc.expected, got, ok, tools: used.join(', ') || '-', model });
-  console.log(`${ok ? 'PASS' : 'FAIL'} ${lc.id} expected ${lc.expected} got ${got} | ${model} | tools: ${used.join(', ') || '-'}`);
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${lc.id} expected ${lc.expected} got ${got} | ${model} | tools: ${used.join(', ') || '-'}${ok ? '' : `\n   evaluate_case input: ${inputs.join(' | ') || '-'}`}`);
 }
 
 const pass = rows.filter((r) => r.ok).length;
