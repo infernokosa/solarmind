@@ -360,7 +360,7 @@ class Engine {
     const p = ev.proposal;
     let outcome: string;
     if (p.action === 'clean') {
-      outcome = `Residual loss ${ev.rBefore !== null ? (ev.rBefore * 100).toFixed(1) : '?'}% → ${rAfter !== null ? (rAfter * 100).toFixed(1) : '?'}%. Output ${ev.pBefore.toFixed(2)} W → ${pAfter.toFixed(2)} W.`;
+      outcome = `Measured just before and after the action: residual loss ${ev.rBefore !== null ? (ev.rBefore * 100).toFixed(1) : '?'}% → ${rAfter !== null ? (rAfter * 100).toFixed(1) : '?'}%. Output ${ev.pBefore.toFixed(2)} W → ${pAfter.toFixed(2)} W.`;
     } else {
       outcome = `Output ${ev.pBefore.toFixed(2)} W → ${pAfter.toFixed(2)} W at ${this.state.telemetry.B?.tilt.toFixed(0)}°.`;
     }
