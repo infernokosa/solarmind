@@ -53,7 +53,7 @@ export function Plant() {
       <Card title="Virtual plant: 60 panels, 3 groups" right={<Pill text="simulated" color={C.dim} />}>
         <Text style={[s.dim, { marginBottom: 8 }]}>
           3 groups × 20 × {PLANT.panelW} W = 33 kWp. One cleaning robot, one maintenance crew and one tilt drive are shared, so groups compete for them.
-          The agent ranks the groups by money gained this week ({PLANT.jodPerKWh} JOD/kWh, after {PLANT.robotJod} JOD water and wear per robot pass), asks you to approve each job, then re-checks the plant.
+          The agent ranks the groups by money gained this week ({PLANT.jodPerKWh} JOD/kWh, after {PLANT.robotJod} JOD water and wear per group robot pass, so {PLANT.robotJod * 3} JOD for a pass over the whole plant), asks you to approve each job, then re-checks the plant.
         </Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
           {PLANT_PRESETS.map((p) => (
