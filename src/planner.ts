@@ -1,5 +1,5 @@
 /**
- * SolarMind planner: takes a goal from the user, lets the AI model (Qwen 3 or Claude Haiku, on our server) split it into steps,
+ * SolarMind planner: takes a goal from the user, lets the AI model (Qwen 3, on our server or on your own computer through Ollama) split it into steps,
  * calls the app's tools (real panel data, Open-Meteo, the engineering model),
  * and stops at a human-approval point before anything moves.
  *
@@ -7,7 +7,12 @@
  * Without a proxy, a built-in rule planner runs the same tools in a fixed order.
  */
 import { useSyncExternalStore } from 'react';
-import type Anthropic from '@anthropic-ai/sdk';
+/** The message format the app and our server share (content blocks: text, tool_use, tool_result). */
+type TextBlock = { type: 'text'; text: string };
+type ToolUseBlock = { type: 'tool_use'; id: string; name: string; input: unknown };
+type ToolResultBlock = { type: 'tool_result'; tool_use_id: string; content: string; is_error?: boolean };
+type MessageParam = { role: 'user' | 'assistant'; content: string | (TextBlock | ToolUseBlock | ToolResultBlock)[] };
+type LlmMessage = { model?: string; content: (TextBlock | ToolUseBlock)[]; stop_reason: 'tool_use' | 'end_turn' | 'max_tokens' | 'refusal' | string };
 import { engine } from './engine';
 import { OPTIMAL_TILT } from './agent';
 import { PANEL } from './pv';
@@ -29,7 +34,7 @@ export interface PlannerState {
   running: boolean;
   goal?: string;
   steps: Step[];
-  engine: 'claude' | 'builtin'; // 'claude' = the server's AI model (Claude or Qwen 3)
+  engine: 'ai' | 'builtin'; // 'ai' = Qwen 3 through our server
   model?: string; // display name of the server's model, from /health
   waitingOn?: string; // proposal id awaiting approval
 }
@@ -71,7 +76,7 @@ async function runTool(name: string, input: any): Promise<{ text: string; isErro
     case 'get_weather_forecast': {
       try {
         const w = await engine.refreshWeather();
-        return { text: JSON.stringify({ source: w.source === 'demo' ? 'DEMO weather chosen by the operator for this demo (not real)' : 'Open-Meteo (live)', site: st.settings.site.name, summary: weatherSummary(w), now: w.now, next12h: w.next12h, usedInDecisions: st.settings.useWeather }) };
+        return { text: JSON.stringify({ source: w.source === 'demo' ? 'DEMO weather chosen by the operator for this demo (not real)' : `Open-Meteo (live), model: ${w.model ?? 'forecast'}`, site: st.settings.site.name, summary: weatherSummary(w), now: w.now, next12h: w.next12h, usedInDecisions: st.settings.useWeather }) };
       } catch (e: any) {
         return { text: `Open-Meteo request failed: ${e?.message ?? e}`, isError: true };
       }
@@ -149,7 +154,7 @@ async function runTool(name: string, input: any): Promise<{ text: string; isErro
       const p = planDay({ weather: w!, lossPct: rAvg === null ? null : rAvg * 100, soiling: b.lossCause === 'soiling', tiltDeg: t.tilt });
       if (typeof p === 'string') return { text: p, isError: true };
       engine.setDayPlan(p);
-      return { text: JSON.stringify({ weather: w!.source === 'demo' ? 'demo weather (not real)' : 'Open-Meteo hourly (live)', panelB: { cause: b.lossCause === 'none' ? 'no fault found' : b.lossCause, lossPct: rAvg === null ? null : round(rAvg * 100, 1), tiltDeg: round(t.tilt, 0) }, steps: p.steps.map((x) => ({ at: new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), action: x.action, netWh: round(x.netWh), why: x.why })), note: 'Steps are advice; each action still needs operator approval when its time comes.' }) };
+      return { text: JSON.stringify({ weather: w!.source === 'demo' ? 'demo weather (not real)' : `Open-Meteo hourly (live, ${w!.model ?? 'forecast'})`, panelB: { cause: b.lossCause === 'none' ? 'no fault found' : b.lossCause, lossPct: rAvg === null ? null : round(rAvg * 100, 1), tiltDeg: round(t.tilt, 0) }, steps: p.steps.map((x) => ({ at: new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), action: x.action, netWh: round(x.netWh), why: x.why })), note: 'Steps are advice; each action still needs operator approval when its time comes.' }) };
     }
     case 'get_plant_status':
       return { text: JSON.stringify(plant.snapshot()) };
@@ -200,14 +205,14 @@ export function savings(input: { loss_pct?: number; plant_kwp?: number } = {}) {
     lossPct: round(usedPct, 1),
     plant: { kWp, recoveredKWhPerDay: round(kWhDay, 1), jodPerDay: round(kWhDay * PANEL.energyValueJod, 2), co2KgPerDay: round(kWhDay * PANEL.co2KgPerKWh, 1), recoveredKWhPerWeek: round(week, 0), jodPerWeek: round(week * PANEL.energyValueJod, 1), robotCostJodPerPlantPass: round(robotJod, 1), robotCostNote: `2 JOD water and wear per 11 kWp group pass, so ${round(robotJod, 1)} JOD for one pass over the whole ${kWp} kWp plant`, netJodPerWeekAfterOneClean: round(week * PANEL.energyValueJod - robotJod, 1) },
     labPanelB: { ratedW: PANEL.ratedW, recoveredWhPerDay: round(PANEL.ratedW * PANEL.dailyYieldKWhPerKWp * recover, 2), motorWhPerClean: PANEL.cleanEnergyWh },
-    vsScheduleCleaning: 'In our 30-case test the agent chose right 30/30 with 0 unsafe moves; cleaning every 7 days was right 11/30 (4 unsafe). Smart timing avoids cleans before rain or a dust storm and cleans as soon as dirt costs more than the clean.',
+    vsScheduleCleaning: 'In our 30-case test the decision model chose right 30/30 with 0 unsafe moves; cleaning every 7 days was right 11/30 (4 unsafe). Smart timing avoids cleans before rain or a dust storm and cleans as soon as dirt costs more than the clean.',
     constants: '5 kWh/kWp/day, 0.1 JOD/kWh, 0.607 kg CO₂/kWh (phase-1 planning assumptions; estimates, not measurements)',
   };
 }
 
 class Planner {
   private listeners = new Set<() => void>();
-  private messages: Anthropic.MessageParam[] = [];
+  private messages: MessageParam[] = [];
   private unsub?: () => void;
   private unsubPlant?: () => void;
   state: PlannerState = { running: false, steps: [], engine: 'builtin' };
@@ -233,31 +238,39 @@ class Planner {
     try {
       const h = await (await fetch(`${url.replace(/\/$/, '')}/health`)).json();
       const m = String(h?.model ?? '');
-      this.set({ model: /qwen/i.test(m) ? (h?.qwenPaused && h?.backup ? 'Claude Haiku (backup)' : 'Qwen 3') : /claude/i.test(m) ? 'Claude Haiku' : m || undefined });
+      this.set({ model: /ollama/i.test(m) ? 'Qwen 3 (local, Ollama)' : /qwen/i.test(m) ? (h?.qwenPaused ? 'Built-in planner (Qwen 3 limit reached)' : 'Qwen 3') : m || undefined });
     } catch {}
   }
 
   async run(goal: string, ctx: { caseInput?: CaseInput } = {}) {
     if (this.state.running || !goal.trim()) return;
-    const useClaude = !!engine.state.settings.plannerUrl;
+    const useAI = !!engine.state.settings.plannerUrl;
     this.unsub?.();
     this.unsubPlant?.();
-    this.set({ running: true, goal, steps: [], engine: useClaude ? 'claude' : 'builtin', waitingOn: undefined });
+    this.set({ running: true, goal, steps: [], engine: useAI ? 'ai' : 'builtin', waitingOn: undefined });
     this.step('goal', goal);
     engine.addLog('decision', `Goal from operator: ${goal}`);
     try {
-      if (useClaude) {
+      if (useAI) {
         if (!this.state.model) await this.refreshModel();
         this.messages = [{ role: 'user', content: goal }];
         try {
           await this.loop();
         } catch (e: any) {
           const msg = String(e?.message ?? e);
-          if (/ 401/.test(msg)) this.step('update', 'The AI planner is not connected on this device (open the app from the judge link that includes the access key).');
-          else if (!/load failed|failed to fetch|network/i.test(msg)) this.step('error', msg);
+          const limit = (e as any)?.limit as string | undefined;
           if (this.state.waitingOn) return;
           this.set({ engine: 'builtin' });
-          this.step('update', 'The connection to the AI planner dropped, so the built-in planner answers with the same tools.');
+          if (limit === 'qwen-daily') {
+            this.set({ model: 'Built-in planner (Qwen 3 limit reached)' });
+            this.step('update', 'Qwen 3 has used its free daily allowance on Cloudflare (it resets at 3 AM Jordan time), so the built-in planner answers with the same tools and safety rules.');
+          } else if (limit === 'public') {
+            this.step('update', 'This open link has used its small daily share of Qwen 3, so the built-in planner answers with the same tools (the judge link with the access key keeps Qwen 3).');
+          } else {
+            if (/ 401/.test(msg)) this.step('update', 'The AI planner is not connected on this device (open the app from the judge link that includes the access key).');
+            else if (!/load failed|failed to fetch|network/i.test(msg)) this.step('error', msg);
+            this.step('update', 'The connection to the AI planner dropped, so the built-in planner answers with the same tools.');
+          }
           await this.builtin(goal, ctx);
         }
       } else {
@@ -274,12 +287,6 @@ class Planner {
   private async loop() {
     for (let turn = 0; turn < MAX_TURNS; turn++) {
       const msg = await callProxy(this.messages);
-      if (this.state.model === 'Qwen 3' && /claude/i.test(String((msg as any).model ?? ''))) {
-        this.set({ model: 'Claude Haiku (backup)' });
-        this.step('update', (msg as any).backup === 'public-link'
-          ? 'This open link uses the Claude Haiku backup, so Qwen 3\'s small free daily allowance stays for the judge link (same tools, same safety rules).'
-          : 'Qwen 3 is over its free daily limit, so the Claude Haiku backup answers (same tools, same safety rules).');
-      }
       this.messages.push({ role: 'assistant', content: msg.content as any });
       let wrote = false;
       for (const b of msg.content) if (b.type === 'text' && b.text.trim()) { wrote = true; this.step(turn === 0 && msg.stop_reason === 'tool_use' ? 'plan' : 'answer', b.text.trim()); }
@@ -294,7 +301,7 @@ class Planner {
         return;
       }
       if (msg.stop_reason !== 'tool_use') return;
-      const results: Anthropic.ToolResultBlockParam[] = [];
+      const results: ToolResultBlock[] = [];
       for (const b of msg.content) {
         if (b.type !== 'tool_use') continue;
         const r = await runTool(b.name, b.input);
@@ -318,7 +325,7 @@ class Planner {
       this.set({ waitingOn: undefined });
       const update = `Update: request ${p.id} ("${p.title}") is now ${p.status}. ${p.outcome ?? ''}`;
       this.step('update', update);
-      if (this.state.engine !== 'claude' || this.state.running) return;
+      if (this.state.engine !== 'ai' || this.state.running) return;
       this.set({ running: true });
       try {
         this.messages.push({ role: 'user', content: `${update}\nCheck the panel readings again if useful, then give a short final evaluation in my language.` });
@@ -351,7 +358,7 @@ class Planner {
       const next = plant.state.plans.filter((p) => ['clean', 'tilt', 'inspect'].includes(p.action)).map((p) => `#${p.rank} ${p.group} ${p.action}${p.queued ? ' (queued)' : ''}`).join(', ') || 'no further job needed';
       const update = `Update: plant job ${j.action} ${j.group} is now ${j.status}. The plant was re-evaluated: ${next}.`;
       this.step('update', update);
-      if (this.state.engine !== 'claude' || this.state.running) return;
+      if (this.state.engine !== 'ai' || this.state.running) return;
       this.set({ running: true });
       (async () => {
         try {
@@ -366,7 +373,7 @@ class Planner {
     }
   }
 
-  /** Same tools, fixed order: used when no Claude proxy is configured. */
+  /** Same tools, fixed order: used when the AI model is not reachable (no server, or Qwen's daily limit). */
   private async builtin(goal: string, ctx: { caseInput?: CaseInput } = {}) {
     const ar = /[؀-ۿ]/.test(goal);
     if (!ctx.caseInput && ABOUT_RE.test(goal)) {
@@ -550,8 +557,8 @@ function cannedAnswer(goal: string, ar: boolean): string | null {
     return ar ? 'الهاردوير: متحكم ESP32، وحساس INA219 للجهد والتيار، وBH1750 للإضاءة، وDS18B20 للحرارة، وسيرفو بفرشاة للتنظيف وسيرفو للزاوية. نسخ Mokxi وWokwi بتحاكي نفس الـESP32 وبتبعت لسيرفرنا، وكل قراءة مكتوب عليها إذا مقاسة أو محاكاة. الـESP32 كمان بيرجع يفحص الأمان قبل أي حركة.'
       : 'Hardware: an ESP32 controller, an INA219 (voltage/current), a BH1750 (light), a DS18B20 (temperature), a servo brush for cleaning and a servo for tilt. Mokxi and Wokwi simulate the same ESP32 and post to our server; every reading is labelled measured or simulated. The ESP32 re-checks safety before any move.';
   if (/(accura|how good|evaluation|baseline|test cases|دقة|دقيق|قديش صح|نسبة النجاح|التقييم|الاختبار|30 حالة)/i.test(g))
-    return ar ? 'جرّبناه على 30 حالة مُعلَّمة مسبقاً: نموذج القرار صح 30/30 بدون ولا حركة خطرة، والذكاء الاصطناعي لما كتبنا له الحالات بالكلام صح 30/30 بدون ولا حركة خطرة. نفس الوكيل بدون أداة الطقس صح 25/30، والتنظيف كل 7 أيام صح 11/30 (4 حركات خطرة)، والتنظيف لما الإنتاج ينزل تحت 85% صح 10/30 (6 خطرة). ومع ضجيج ±2% بالحساسات ضل 88–90 من 90. بتقدر تجرّبه بنفسك من تبويب Test.'
-      : 'We tested it on 30 pre-labelled cases: the decision model was right 30/30 with 0 unsafe moves, and the AI planner, given the cases in words, 30/30 with 0 unsafe moves. The same agent without the weather tool scored 25/30, cleaning every 7 days 11/30 (4 unsafe), and cleaning below 85 % output 10/30 (6 unsafe). With ±2 % sensor noise it stayed at 88–90/90. Try it yourself in the Test tab.';
+    return ar ? 'جرّبناه على 30 حالة مُعلَّمة مسبقاً: نموذج القرار صح 30/30 بدون ولا حركة خطرة، ونتيجة Qwen 3 لما نكتب له الحالات بالكلام موجودة بملف EVAL-LLM. نفس الوكيل بدون أداة الطقس صح 25/30، والتنظيف كل 7 أيام صح 11/30 (4 حركات خطرة)، والتنظيف لما الإنتاج ينزل تحت 85% صح 10/30 (6 خطرة). ومع ضجيج ±2% بالحساسات ضل 88–90 من 90. بتقدر تجرّبه بنفسك من تبويب Test.'
+      : 'We tested it on 30 pre-labelled cases: the decision model was right 30/30 with 0 unsafe moves. The score of Qwen 3 on the cases typed in words is in docs/EVAL-LLM.md. The same agent without the weather tool scored 25/30, cleaning every 7 days 11/30 (4 unsafe), and cleaning below 85 % output 10/30 (6 unsafe). With ±2 % sensor noise it stayed at 88–90/90. Try it yourself in the Test tab.';
   if (/(data source|what data|personal data|where.*data|مصدر البيانات|البيانات من وين|بيانات شخصية|شو البيانات)/i.test(g))
     return ar ? 'البيانات: قراءات المحاكاة (مكتوب عليها simulated)، وقراءات حساساتنا على الألواح، وبيانات مفتوحة من Open-Meteo للطقس والغبار، ومن NASA POWER لتاريخ الشمس والمطر. ما في أي بيانات شخصية.'
       : 'Data: simulated rig readings (labelled simulated), our own panel sensors, open Open-Meteo weather and air-quality data, and open NASA POWER sun and rain history. No personal data.';
@@ -562,8 +569,8 @@ function cannedAnswer(goal: string, ar: boolean): string | null {
     return ar ? 'لا، ما في ولا حركة بدون موافقتك. الوكيل بيقترح وبيطلب موافقة بالتطبيق، والطلب بينتهي بعد دقيقتين إذا ما وافقت. وفي زر طوارئ بيوقف كل إشي، والـESP32 بيرجع يفحص الأمان قبل ما يتحرك.'
       : 'No. Nothing moves without your approval: the agent proposes and asks in the app, the request expires after 2 minutes, there is an emergency stop, and the ESP32 re-checks safety before moving.';
   if (/(limitation|weakness|drawback|حدود|عيوب|نقاط ضعف|سلبيات)/i.test(g))
-    return ar ? 'الحدود: الألواح بحجم مختبر، وحساس الإضاءة بده معايرة، وأرقام المحطة (60 لوح) توضيحية، وطاقة موتور التنظيف تقديرية. وحد Qwen المجاني صغير، فـClaude Haiku بيجاوب كاحتياطي.'
-      : 'Limits: lab-scale panels, the light sensor needs calibration, the 60-panel plant numbers are illustrative, and the cleaning motor energy is estimated. The free Qwen allowance is small, so Claude Haiku answers as backup.';
+    return ar ? 'الحدود: الألواح بحجم مختبر، وحساس الإضاءة بده معايرة، وأرقام المحطة (60 لوح) توضيحية، وطاقة موتور التنظيف تقديرية. وحد Qwen 3 المجاني على Cloudflare صغير، فلما يخلص بيجاوب المخطط المبني جوا التطبيق بنفس الأدوات، أو بتقدر تشغّل Qwen 3 على جهازك عبر Ollama.'
+      : 'Limits: lab-scale panels, the light sensor needs calibration, the 60-panel plant numbers are illustrative, and the cleaning motor energy is estimated. The free Qwen 3 allowance on Cloudflare is small: when it runs out, the built-in planner answers with the same tools, or you can run Qwen 3 on your own computer through Ollama.';
   return null;
 }
 
@@ -584,7 +591,7 @@ function aboutAnswer(ar: boolean, smallTalk = false) {
 const ABOUT_RE = /(how are you|how's it going|^thanks?\b|كيفك|كيف حالك|كيف الحال|شو أخبارك|شو اخبارك|شلونك|^شكرا|^يسلمو|who (made|built|created|are)|what are you|what is (this|solarmind)|your name|^(hi|hello|hey)\b|مين (عمل|سوّى|سوى|صمم|برمج|انت|إنت|أنت)|من (صنع|عمل|صمم|برمج|أنت)|شو (هذا|هاد|هاظ) (البرنامج|التطبيق)|شو اسمك|ما اسمك|^(مرحبا|هلا|السلام))/i;
 
 /** A dropped mobile connection (Safari: "Load failed") or a brief server hiccup is retried twice before giving up. */
-async function callProxy(messages: Anthropic.MessageParam[]): Promise<Anthropic.Message> {
+async function callProxy(messages: MessageParam[]): Promise<LlmMessage> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await callProxyOnce(messages);
@@ -597,7 +604,7 @@ async function callProxy(messages: Anthropic.MessageParam[]): Promise<Anthropic.
   }
 }
 
-async function callProxyOnce(messages: Anthropic.MessageParam[]): Promise<Anthropic.Message> {
+async function callProxyOnce(messages: MessageParam[]): Promise<LlmMessage> {
   const { plannerUrl, plannerToken } = engine.state.settings;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 60_000);
@@ -609,8 +616,8 @@ async function callProxyOnce(messages: Anthropic.MessageParam[]): Promise<Anthro
       signal: ctl.signal,
     });
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(`Planner server ${res.status}: ${body?.error ?? res.statusText}`);
-    return body as Anthropic.Message;
+    if (!res.ok) throw Object.assign(new Error(`Planner server ${res.status}: ${body?.error ?? res.statusText}`), { limit: body?.limit });
+    return body as LlmMessage;
   } catch (e: any) {
     if (e?.name === 'AbortError') throw new Error('Planner server did not answer within 60 s');
     throw e;

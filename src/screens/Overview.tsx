@@ -74,7 +74,7 @@ export function Overview() {
         </View>
       </Card>
 
-      <Card title={`Weather · ${st.settings.site.name}`} right={<Pill text={st.weather ? (st.weather.source === 'demo' ? 'Demo weather' : 'Open-Meteo live') : st.weatherError ? 'offline' : 'loading'} color={st.weather ? (st.weather.source === 'demo' ? C.warn : C.good) : st.weatherError ? C.bad : C.dim} />}>
+      <Card title={`Weather · ${st.settings.site.name}`} right={<Pill text={st.weather ? (st.weather.source === 'demo' ? 'Demo weather' : (st.weather.model === 'NOAA GFS' ? 'NOAA GFS · Open-Meteo' : 'Open-Meteo live')) : st.weatherError ? 'offline' : 'loading'} color={st.weather ? (st.weather.source === 'demo' ? C.warn : C.good) : st.weatherError ? C.bad : C.dim} />}>
         {st.weather ? (
           <>
             <View style={s.grid}>

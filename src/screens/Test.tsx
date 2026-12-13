@@ -131,7 +131,7 @@ export function Test() {
   const [estop, setEstop] = useState(false);
   const [res, setRes] = useState<{ r: CaseResult; input: CaseInput } | null>(null);
   const [report, setReport] = useState<EvalReport | null>(null);
-  const [askedClaude, setAskedClaude] = useState(false);
+  const [askedAI, setAskedAI] = useState(false);
   const pl = usePlanner((x) => x);
   const scroller = useRef<any>(null);
   const resultY = useRef(0);
@@ -152,7 +152,7 @@ export function Test() {
   };
   const ask = () => {
     const input = parse(vals, { linkOnline: link, estop });
-    setAskedClaude(true);
+    setAskedAI(true);
     planner.run(`A judge gives you this new case for Panel B: ${describeCase(input)}. Use evaluate_case with these numbers, explain the decision and the options you compared. Do not request any real action.`, { caseInput: input });
   };
 
@@ -184,14 +184,14 @@ export function Test() {
         </View>
         <View style={[s.row, { marginTop: 12 }]}>
           <Button title="Decide" onPress={decide} />
-          <Button title={pl.running && askedClaude ? 'Asking…' : 'Ask the AI agent'} outline onPress={ask} disabled={pl.running} />
+          <Button title={pl.running && askedAI ? 'Asking…' : 'Ask the AI agent'} outline onPress={ask} disabled={pl.running} />
         </View>
       </Card>
 
       <View onLayout={(e) => (resultY.current = e.nativeEvent.layout.y)}>{res ? <Result r={res.r} input={res.input} /> : null}</View>
 
-      {askedClaude && pl.steps.length ? (
-        <Card title={pl.engine === 'claude' ? `AI agent (${pl.model ?? 'AI'})` : 'Built-in planner'} right={pl.running ? <ActivityIndicator color={C.sun} /> : null}>
+      {askedAI && pl.steps.length ? (
+        <Card title={pl.engine === 'ai' ? `AI agent (${pl.model ?? 'AI'})` : 'Built-in planner'} right={pl.running ? <ActivityIndicator color={C.sun} /> : null}>
           {pl.steps.map((x, i) => <StepRow key={i} st={x} />)}
         </Card>
       ) : null}

@@ -81,7 +81,7 @@ export function Agent() {
     <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 30 }} keyboardShouldPersistTaps="handled">
       <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
-          <Pill text={ai ? pl.model ?? 'AI agent' : 'Built-in planner'} color={ai ? C.good : C.dim} />
+          <Pill text={ai ? pl.model ?? 'AI agent' : 'Built-in planner'} color={ai && !/^Built-in/.test(pl.model ?? '') ? C.good : C.dim} />
           <Text style={{ color: C.text, fontSize: 19, fontWeight: '800', textAlign: 'right', writingDirection: 'rtl' }}>عندك أي سؤال؟ اسألني</Text>
         </View>
         <TextInput value={goal} onChangeText={setGoal} placeholder="اكتب سؤالك هون… / Type your question" placeholderTextColor={C.dim} multiline
@@ -133,7 +133,7 @@ export function Agent() {
 
       <Text style={[s.dim, { marginVertical: 6 }]}>
         {ai
-          ? 'SolarMind plans, uses real tools (panel sensors, the Open-Meteo forecast, the energy model) and never moves anything without your approval.'
+          ? 'SolarMind plans, uses real tools (panel sensors, the NOAA GFS forecast via Open-Meteo, NASA POWER site history, the energy model) and never moves anything without your approval.'
           : 'The AI planner is off on this device: open the app from the full judge link. Until then the built-in planner answers with the same tools and the same approval step.'}
       </Text>
 

@@ -1,19 +1,17 @@
 {
-  "name": "solarmind-planner",
+  "name": "solarmind-server",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "cd .. && npx expo export --platform web && cd server && wrangler deploy",
-    "deploy:qwen": "cd .. && npx expo export --platform web && cd server && wrangler deploy -c wrangler.qwen.toml",
+    "deploy": "cd .. && npx expo export --platform web && cd server && wrangler deploy && wrangler deploy --name solarmind-planner",
+    "local:ollama": "wrangler dev -c wrangler.ollama.toml --local",
     "typecheck": "tsc --noEmit",
     "test": "tsx test/worker.test.ts && tsx test/hub.test.ts && tsx test/qwen.test.ts"
   },
-  "dependencies": {
-    "@anthropic-ai/sdk": "^1.17.0"
-  },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261203.1",
+    "@types/node": "^22.20.8",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "wrangler": "^4.171.0"

@@ -1,6 +1,7 @@
 /**
  * Real external tool #1: Open-Meteo (https://open-meteo.com), free, no API key for non-commercial use.
- *  - Weather forecast API: irradiance, cloud cover, rain probability, wind.
+ *  - Weather forecast: the NOAA GFS model through Open-Meteo's GFS API (as in the phase-1 proposal):
+ *    irradiance, cloud cover, rain probability, wind. If GFS has a gap, Open-Meteo's default forecast fills it.
  *  - Air-quality API: surface dust (µg/m³) and aerosol optical depth.
  * The agent uses it to decide WHEN to act: no cleaning just before rain, no motion in high wind,
  * and site dust when the rig has no dust sensor.
@@ -31,9 +32,11 @@ export interface WeatherReport {
   /** Next 24 hourly slots (for the day planner). Missing on reports made by hand (test cases). */
   hourly?: { time: number[]; rainProbPct: number[]; gustKmh: number[]; radiationWm2: number[]; dustUgm3: (number | null)[] };
   source: 'open-meteo' | 'demo';
+  model?: 'NOAA GFS' | 'Open-Meteo best match'; // forecast model behind a live report
 }
 
 const FORECAST = 'https://api.open-meteo.com/v1/forecast';
+const GFS = 'https://api.open-meteo.com/v1/gfs'; // NOAA GFS
 const AIR = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 
 async function getJson(url: string, timeoutMs = 10_000) {
@@ -57,13 +60,15 @@ function slot(times: number[], nowSec: number) {
 
 export async function fetchWeather(lat: number, lon: number): Promise<WeatherReport> {
   const q = `latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&timeformat=unixtime`;
-  const [wx, air] = await Promise.all([
-    getJson(
-      `${FORECAST}?${q}&current=temperature_2m,wind_speed_10m,wind_gusts_10m,cloud_cover,precipitation` +
-        `&hourly=precipitation_probability,shortwave_radiation,wind_gusts_10m&forecast_days=2`,
-    ),
+  const wxQuery = `${q}&current=temperature_2m,wind_speed_10m,wind_gusts_10m,cloud_cover,precipitation` +
+    `&hourly=precipitation_probability,shortwave_radiation,wind_gusts_10m&forecast_days=2`;
+  const usable = (j: any) => Array.isArray(j?.hourly?.time) && (j.hourly.precipitation_probability ?? []).some((v: unknown) => typeof v === 'number') && (j.hourly.wind_gusts_10m ?? []).some((v: unknown) => typeof v === 'number');
+  const [gfs, air] = await Promise.all([
+    getJson(`${GFS}?${wxQuery}`).catch(() => null),
     getJson(`${AIR}?${q}&hourly=dust,aerosol_optical_depth&forecast_days=2`).catch(() => null), // air quality is optional
   ]);
+  const model: WeatherReport['model'] = usable(gfs) ? 'NOAA GFS' : 'Open-Meteo best match';
+  const wx = usable(gfs) ? gfs : await getJson(`${FORECAST}?${wxQuery}`);
   const nowSec = Date.now() / 1000;
   const h = wx.hourly;
   const i0 = slot(h.time, nowSec);
@@ -125,6 +130,7 @@ export async function fetchWeather(lat: number, lon: number): Promise<WeatherRep
       dustUgm3: dust24,
     },
     source: 'open-meteo',
+    model,
   };
 }
 

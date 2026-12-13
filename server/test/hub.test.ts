@@ -6,7 +6,7 @@ import { HubObject } from '../src/hub';
 const mem = new Map<string, any>();
 const obj = new HubObject({ storage: { get: async (k) => mem.get(k), put: async (k, v) => void mem.set(k, structuredClone(v)) } });
 const HUB = { idFromName: () => 'hub', get: () => ({ fetch: (r: Request) => obj.fetch(r) }) };
-const env: any = { ANTHROPIC_API_KEY: 'x', APP_TOKEN: 'app', DEVICE_KEY: 'dev', HUB };
+const env: any = { APP_TOKEN: 'app', DEVICE_KEY: 'dev', HUB };
 const req = (path: string, body?: unknown, h: Record<string, string> = {}) =>
   new Request('https://x' + path, body === undefined ? { headers: h } : { method: 'POST', headers: { 'Content-Type': 'application/json', ...h }, body: JSON.stringify(body) });
 const reading = { device: 'wokwi-esp32', panels: { A: { voltage: 5.9, current: 0.6, irradiance: 800, moduleTemp: 35, ambientTemp: 30, dust: 80, tilt: 28 }, B: { voltage: 5.5, current: 0.5, irradiance: 800, moduleTemp: 36, dust: 80, tilt: 18 } }, status: { state: 'idle', progress: 0, estop: false } };

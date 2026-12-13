@@ -1,8 +1,8 @@
 # SolarMind planner server
 
-A tiny Cloudflare Worker between the app and the language model. It also serves the exported web app, so **one link** gives judges the app with the AI planner and live Open-Meteo data working. It:
+A tiny Cloudflare Worker between the app and Qwen 3. It also serves the exported web app, so **one link** gives judges the app with the AI planner and live Open-Meteo data working. It:
 
-- runs the planner on **Qwen 3** (`@cf/qwen/qwen3.8-27b`) through Cloudflare Workers AI (`src/qwen.ts`): no API key, free daily allowance; or on Claude Haiku when `LLM` is not `qwen` (key kept secret on the server),
+- runs the planner on **Qwen 3**: `@cf/qwen/qwen3.8-27b` on Cloudflare Workers AI for the hosted link (no API key, free daily allowance), or Qwen 3 on your own computer through **Ollama** (`wrangler.ollama.toml`), as in the phase-1 proposal. There is no other model: when Qwen's daily allowance is used up, the server says so and the app's built-in planner answers with the same tools and safety rules,
 - fixes the system prompt and the tool list (`src/spec.ts`), so the model can only be used for SolarMind planning,
 - checks a shared app token (`X-SolarMind-Token`), limits request size and message count.
 
@@ -27,35 +27,35 @@ Free-plan budget: one ESP32 posting every 2 s plus one open app is roughly 100k 
 
 ## Deploy (free Cloudflare account)
 
-Qwen 3 version (main):
-
 ```bash
 cd server
 npm install
 npx wrangler login
-npx wrangler secret put APP_TOKEN -c wrangler.qwen.toml   # any long random string
-npm run deploy:qwen                                       # builds the web app and deploys
-                                                          # → https://solarmind-qwen.<you>.workers.dev
+npx wrangler secret put APP_TOKEN                          # any long random string (repeat with --name solarmind-planner)
+npm run deploy                                             # builds the web app and deploys the same server twice:
+                                                           # https://solarmind-qwen.<you>.workers.dev (judge link)
+                                                           # https://solarmind-planner.<you>.workers.dev (open link, ESP32)
 node scripts/smoke.mjs https://solarmind-qwen.<you>.workers.dev   # quick live check (SOLARMIND_TOKEN env)
 node scripts/loop.mjs  https://solarmind-qwen.<you>.workers.dev   # 5 full agent runs
 ```
 
-Claude version (`wrangler.toml`, worker `solarmind-planner`): `npx wrangler secret put ANTHROPIC_API_KEY`, `npx wrangler secret put APP_TOKEN`, `npm run deploy`. Set a monthly spend limit in the Anthropic Console.
+Check: `/health` → `{"ok":true,"model":"@cf/qwen/qwen3.8-27b","keyConfigured":true,...}`.
 
-Check: `/health` → `{"ok":true,"model":"@cf/qwen/qwen3.8-27b","keyConfigured":true}`.
-
-Open the server URL: the app finds the planner on the same server by itself (the Ask AI tab shows "Qwen 3", or "Claude Haiku (backup)" when Qwen's daily limit is used up), once the device has the app token.
+Open the server URL: the app finds the planner on the same server by itself (the Ask AI tab shows "Qwen 3"), once the device has the app token.
 
 - Give judges `https://<server>/?planner=https://<server>&token=<APP_TOKEN>` so the token is filled in.
 - On the phone app (Expo Go): **Settings → SolarMind server** → paste the URL (and token) → **Save**.
-- If Qwen fails or its daily allowance is used up, the Qwen worker passes the step to the Claude worker through the `CLAUDE` service binding (same app token) until the next UTC midnight; the app shows "Claude Haiku (backup)". Without the binding, or if both fail, the built-in planner continues with the same tools.
+- Without the token, a small shared allowance (`PUBLIC_DAILY_STEPS`, 30 steps per visitor) uses Qwen 3 too.
+- When Qwen's free daily allowance (10k neurons, resets 00:00 UTC) is used up, the server answers `429 {limit:"qwen-daily"}` until the next UTC midnight; the app says so and its built-in planner continues with the same tools, approval point and safety rules (the badge shows "Built-in planner").
 
 Rotate `APP_TOKEN` after the competition.
 
-## Run locally
+## Run locally with Ollama (Qwen 3 on your own computer)
 
 ```bash
-npx wrangler dev -c wrangler.qwen.toml            # Qwen (Workers AI runs remotely), http://localhost:8787
-# Claude: echo 'ANTHROPIC_API_KEY=sk-ant-...' > .dev.vars && npm run dev
-npm test                                          # handler tests with fake Claude and Qwen clients
+ollama pull qwen3:8b                              # https://ollama.com
+cd .. && npx expo export --platform web && cd server
+npm run local:ollama                              # http://localhost:8787 → app + planner on local Qwen 3
+npx wrangler dev                                  # or: Qwen on Workers AI (runs remotely), http://localhost:8787
+npm test                                          # handler tests with fake Workers AI and Ollama servers
 ```

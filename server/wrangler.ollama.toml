@@ -1,0 +1,27 @@
+# Run SolarMind fully on your own computer with Qwen 3 through Ollama (as in the phase-1 proposal).
+# 1. Install Ollama (https://ollama.com), then:  ollama pull qwen3:8b
+# 2. In the project root:  npm run build:web   (or npx expo export --platform web)
+# 3. Here:  npm run local:ollama   → open http://localhost:8787
+# The app, the tools, the approval step and the safety rules are the same as on the hosted link.
+name = "solarmind-local"
+main = "src/worker.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+LLM_URL = "http://localhost:11434/v1"
+LLM_MODEL = "qwen3:8b"
+
+[assets]
+directory = "../dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/v1/*", "/api/*", "/health"]
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "HubObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["HubObject"]

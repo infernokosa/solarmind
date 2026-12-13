@@ -17,7 +17,6 @@
     "react-native-web": "~0.21.4"
   },
   "devDependencies": {
-    "@anthropic-ai/sdk": "^1.17.0",
     "@types/react": "~19.3.0",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3"

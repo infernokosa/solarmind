@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { handle } from '../src/worker';
+import { handle, resetPause } from '../src/worker';
 import { toOpenAI, fromOpenAI, QWEN_MODEL, QWEN_TOOLS } from '../src/qwen';
 
 // 1. App history → OpenAI messages
@@ -40,11 +40,10 @@ assert.equal(m.content[1].name, 'plan_day');
 m = fromOpenAI({ choices: [{ message: { content: 'أنا SolarMind' }, finish_reason: 'stop' }] });
 assert.equal(m.stop_reason, 'end_turn');
 
-// 6. Worker path with LLM=qwen and a fake AI binding
+// 6. Worker path with a fake Workers AI binding
 let lastModel = '';
 let lastInput: any;
 const env: any = {
-  LLM: 'qwen',
   APP_TOKEN: 'secret',
   AI: { run: async (model: string, input: any) => { lastModel = model; lastInput = input; return { choices: [{ message: { content: 'تمام' }, finish_reason: 'stop' }] }; } },
 };
@@ -65,41 +64,46 @@ const post = (body: unknown) => new Request('https://x/v1/plan-step', { method: 
   env.AI.run = async () => { throw new Error('4006: you have used up your daily free allocation of 10,000 neurons'); };
   r = await handle(post({ messages: history }), env);
   assert.equal(r.status, 429);
+  assert.equal(((await r.json()) as any).limit, 'qwen-daily', 'the app reads this and lets its built-in planner answer');
 
-  // 7. Claude backup through the service binding when Qwen hits its daily limit
-  let backupCalls = 0;
-  let backupToken = '';
-  env.CLAUDE = { fetch: async (req: Request) => { backupCalls++; backupToken = req.headers.get('X-SolarMind-Token') ?? ''; return new Response(JSON.stringify({ model: 'claude-haiku-5-5', content: [{ type: 'text', text: 'backup' }], stop_reason: 'end_turn' }), { headers: { 'Content-Type': 'application/json' } }); } };
-  r = await handle(post({ messages: history }), env);
-  assert.equal(r.status, 200);
-  assert.equal(((await r.json()) as any).model, 'claude-haiku-5-5');
-  assert.equal(r.headers.get('X-SolarMind-Backup'), 'qwen-daily-limit');
-  assert.equal(backupToken, 'secret');
-  // paused: the next call goes straight to the backup without trying Qwen
+  // 7. paused after the limit: the next call returns the limit at once, without trying Qwen; no other model is called
   let qwenTried = false;
   env.AI.run = async () => { qwenTried = true; return { choices: [{ message: { content: 'q' } }] }; };
   r = await handle(post({ messages: history }), env);
+  assert.equal(r.status, 429);
   assert.equal(qwenTried, false);
-  assert.equal(backupCalls, 2);
   const h2: any = await (await handle(new Request('https://x/health'), env)).json();
   assert.equal(h2.qwenPaused, true);
-  assert.equal(h2.backup, 'claude-haiku-5-5');
-  // 8. the access key can ask for a Qwen-only answer (no backup): a paused Qwen is tried and its limit is returned
-  env.AI.run = async () => { throw new Error('4006: daily free allocation used'); };
-  const noBackup = new Request('https://x/v1/plan-step', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SolarMind-Token': 'secret', 'X-SolarMind-No-Backup': '1' }, body: JSON.stringify({ messages: history }) });
-  r = await handle(noBackup, env);
-  assert.equal(r.status, 429);
-  assert.equal(backupCalls, 2);
-  // 9. the open link (no key) goes to the backup, keeping Qwen's allowance for the judge link
+  resetPause();
+
+  // 8. the open link (no key) also uses Qwen, within the small public allowance
   let quotaAsked = 0;
   env.PUBLIC_DAILY_STEPS = '5';
-  env.HUB = { idFromName: () => 'id', get: () => ({ fetch: async () => { quotaAsked++; return new Response(JSON.stringify({ ok: true })); } }) };
-  qwenTried = false;
-  env.AI.run = async () => { qwenTried = true; return { choices: [{ message: { content: 'q' } }] }; };
-  r = await handle(new Request('https://x/v1/plan-step', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history }) }), env);
+  env.HUB = { idFromName: () => 'id', get: () => ({ fetch: async () => { quotaAsked++; return new Response(JSON.stringify({ ok: quotaAsked <= 1 })); } }) };
+  const open = () => new Request('https://x/v1/plan-step', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history }) });
+  r = await handle(open(), env);
   assert.equal(r.status, 200);
-  assert.equal(qwenTried, false);
-  assert.equal(quotaAsked, 1);
-  assert.equal(((await r.json()) as any).backup, 'public-link');
+  assert.equal(qwenTried, true);
+  r = await handle(open(), env);
+  assert.equal(r.status, 429);
+  assert.equal(((await r.json()) as any).limit, 'public');
+
+  // 9. local Qwen 3 through Ollama (OpenAI-compatible): same prompt and tools, no Workers AI
+  let seenUrl = '', seenBody: any;
+  const realFetch = globalThis.fetch;
+  (globalThis as any).fetch = async (u: any, init: any) => { seenUrl = String(u); seenBody = JSON.parse(init.body); return new Response(JSON.stringify({ choices: [{ message: { content: '<think>x</think>جاهز' }, finish_reason: 'stop' }] })); };
+  const local: any = { LLM_URL: 'http://localhost:11434/v1', LLM_MODEL: 'qwen3:8b' };
+  const hl: any = await (await handle(new Request('https://x/health'), local)).json();
+  assert.equal(hl.model, 'qwen3:8b (Ollama)');
+  r = await handle(post({ messages: history }), local);
+  (globalThis as any).fetch = realFetch;
+  assert.equal(r.status, 200);
+  assert.equal(seenUrl, 'http://localhost:11434/v1/chat/completions');
+  assert.equal(seenBody.model, 'qwen3:8b');
+  assert.equal(seenBody.tools.length, 11);
+  assert.ok(seenBody.messages[0].content.startsWith('You are SolarMind'));
+  const lb: any = await r.json();
+  assert.equal(lb.content[0].text, 'جاهز');
+  assert.equal(lb.model, 'qwen3:8b (Ollama)');
   console.log('qwen tests passed');
 })();

@@ -1,15 +1,18 @@
 /**
- * SolarMind planner proxy (Cloudflare Worker).
+ * SolarMind planner server (Cloudflare Worker).
  * The phone/web app sends only the conversation; this server adds the fixed system prompt and
- * tool list, calls Claude Haiku with the API key it keeps secret, and returns the message.
+ * tool list, calls Qwen 3, and returns the next step. Qwen 3 runs on Cloudflare Workers AI for
+ * the hosted link, or on the team's own computer through Ollama (as in the phase-1 proposal):
+ * set LLM_URL (see wrangler.ollama.toml). There is no other model: when Qwen is not available
+ * (its free daily allowance is used up), the app's built-in planner answers with the same tools.
  *
  * The same Worker also serves the exported web app (static assets), so judges get one link
- * where the app, the Claude planner and the Open-Meteo calls all work.
+ * where the app, the Qwen planner and the Open-Meteo / NASA POWER calls all work.
  *
  * Secrets / vars (wrangler secret put ...):
- *   ANTHROPIC_API_KEY  required
  *   APP_TOKEN          optional shared token; the app sends it as X-SolarMind-Token
  *   DEVICE_KEY         optional key the ESP32 (Wokwi or real) sends as X-Device-Key
+ *   LLM_URL, LLM_MODEL optional: an OpenAI-compatible server (Ollama: http://localhost:11434/v1, qwen3:8b)
  *
  * Device hub (Durable Object HUB, see hub.ts):
  *   POST /api/readings/<mokxi|wokwi|real>   ESP32 → server, every ~2 s; the reply carries any approved command
@@ -19,29 +22,25 @@
  *   POST /api/command/<source>    app → ESP32: approved clean/tilt, or {action:"stop"}
  *   POST /api/estop/<source>      {on:false} releases the emergency stop
  */
-import Anthropic from '@anthropic-ai/sdk';
-import { SYSTEM, TOOLS } from './spec';
 import { HubObject } from './hub';
-import { qwenStep, QWEN_MODEL, type AiBinding } from './qwen';
+import { qwenStep, ollamaStep, QWEN_MODEL, type AiBinding, type InMsg } from './qwen';
 export { HubObject };
 
 export interface Env {
-  ANTHROPIC_API_KEY?: string;
-  LLM?: string; // 'qwen' → Qwen 3 on Cloudflare Workers AI (binding AI); otherwise Claude
-  AI?: AiBinding;
+  AI?: AiBinding; // Workers AI (Qwen 3)
+  LLM_URL?: string; // OpenAI-compatible server instead of Workers AI, e.g. Ollama
+  LLM_MODEL?: string; // model name on that server (default qwen3:8b)
   PUBLIC_DAILY_STEPS?: string; // planner steps per day allowed without the app token (shared), 0/unset = token only
   QWEN_EFFORT?: string; // low | medium | xhigh (default low)
-  CLAUDE?: { fetch(req: Request): Promise<Response> }; // service binding to the Claude worker: backup when Qwen fails
   APP_TOKEN?: string;
   ASSETS?: { fetch: (req: Request) => Promise<Response> }; // the exported web app (../dist), if deployed with it
   DEVICE_KEY?: string;
   HUB?: { idFromName(n: string): unknown; get(id: unknown): { fetch(req: Request): Promise<Response> } };
 }
 
-const MODEL = 'claude-haiku-5-5';
-
 /** After Qwen reports its daily free limit, skip it until the next UTC midnight (when Cloudflare resets it). */
 let qwenPausedUntil = 0;
+export const resetPause = () => { qwenPausedUntil = 0; };
 const nextUtcMidnight = () => { const d = new Date(); d.setUTCHours(24, 0, 0, 0); return d.getTime(); };
 const MAX_BODY = 200_000; // bytes
 const MAX_MESSAGES = 40;
@@ -49,17 +48,18 @@ const MAX_MESSAGES = 40;
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, X-SolarMind-Token, X-Device-Key, X-SolarMind-Test-Backup, X-SolarMind-No-Backup',
-  'Access-Control-Expose-Headers': 'X-SolarMind-Backup',
+  'Access-Control-Allow-Headers': 'Content-Type, X-SolarMind-Token, X-Device-Key',
 };
 const publicLimit = (env: Env) => Math.max(0, Math.min(2000, Number(env.PUBLIC_DAILY_STEPS ?? 0) || 0));
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...cors } });
+const modelName = (env: Env) => (env.LLM_URL ? `${env.LLM_MODEL || 'qwen3:8b'} (Ollama)` : QWEN_MODEL);
+/** The app reads `limit` and lets its built-in planner answer (same tools, same safety rules). */
+const qwenLimit = () => json({ error: 'Qwen 3 free daily limit reached (resets 00:00 UTC)', limit: 'qwen-daily' }, 429);
 
-export async function handle(req: Request, env: Env, client?: Anthropic): Promise<Response> {
+export async function handle(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-  const qwen = env.LLM === 'qwen';
-  if (req.method === 'GET' && url.pathname === '/health') return json({ ok: true, model: qwen ? QWEN_MODEL : MODEL, keyConfigured: qwen ? !!env.AI : !!env.ANTHROPIC_API_KEY, hub: !!env.HUB, tokenRequired: !!env.APP_TOKEN, publicSteps: publicLimit(env), ...(qwen ? { backup: env.CLAUDE ? MODEL : null, qwenPaused: Date.now() < qwenPausedUntil } : {}) });
+  if (req.method === 'GET' && url.pathname === '/health') return json({ ok: true, model: modelName(env), keyConfigured: !!(env.LLM_URL || env.AI), hub: !!env.HUB, tokenRequired: !!env.APP_TOKEN, publicSteps: publicLimit(env), qwenPaused: Date.now() < qwenPausedUntil });
   if (req.method === 'GET' && url.pathname === '/api/climate') return climateRoute(url);
   if (url.pathname.startsWith('/api/')) return hubRoute(req, url, env);
   if (req.method !== 'POST' || url.pathname !== '/v1/plan-step') {
@@ -71,16 +71,15 @@ export async function handle(req: Request, env: Env, client?: Anthropic): Promis
     // no (or wrong) token: allowed only within the small public daily allowance
     if (!publicLimit(env) || !env.HUB) return json({ error: 'bad app token' }, 401);
     const stub = env.HUB.get(env.HUB.idFromName('hub'));
-    const q = await stub.fetch(new Request('https://hub/internal/quota', { method: 'POST', body: JSON.stringify({ ip: req.headers.get('CF-Connecting-IP') ?? '?', total: publicLimit(env), perIp: 60 }) }));
+    const q = await stub.fetch(new Request('https://hub/internal/quota', { method: 'POST', body: JSON.stringify({ ip: req.headers.get('CF-Connecting-IP') ?? '?', total: publicLimit(env), perIp: 30 }) }));
     const qj = (await q.json().catch(() => ({ ok: false }))) as { ok?: boolean };
-    if (!qj.ok) return json({ error: 'public daily limit reached: open the judge link with the access key' }, 429);
+    if (!qj.ok) return json({ error: 'public daily limit reached: open the judge link with the access key', limit: 'public' }, 429);
   }
-  if (qwen && !env.AI) return json({ error: 'Workers AI binding (AI) is not set on the server' }, 500);
-  if (!qwen && !env.ANTHROPIC_API_KEY && !client) return json({ error: 'ANTHROPIC_API_KEY is not set on the server' }, 500);
+  if (!env.LLM_URL && !env.AI) return json({ error: 'Workers AI binding (AI) is not set on the server' }, 500);
 
   const raw = await req.text();
   if (raw.length > MAX_BODY) return json({ error: 'request too large' }, 413);
-  let messages: Anthropic.MessageParam[];
+  let messages: InMsg[];
   try {
     messages = JSON.parse(raw).messages;
   } catch {
@@ -89,48 +88,23 @@ export async function handle(req: Request, env: Env, client?: Anthropic): Promis
   if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_MESSAGES) return json({ error: `messages must be an array of 1–${MAX_MESSAGES}` }, 400);
   if (messages.some((m) => m?.role !== 'user' && m?.role !== 'assistant')) return json({ error: 'only user and assistant messages are accepted' }, 400);
 
-  if (qwen) {
-    // Claude backup through the service binding: same app token, same prompt and tools on that server
-    const backup = async (why: string) => {
-      const res = await env.CLAUDE!.fetch(new Request('https://claude.internal/v1/plan-step', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SolarMind-Token': env.APP_TOKEN ?? '' }, body: raw }));
-      const body = (await res.json().catch(() => ({ error: 'backup server returned no JSON' }))) as Record<string, unknown>;
-      const out = json({ ...body, backup: why }, res.status); // the app says why the backup answered
-      out.headers.set('X-SolarMind-Backup', why);
-      return out;
-    };
-    // Qwen's small free daily allowance is kept for the judge link (with the access key); the open link uses the backup
-    if (env.CLAUDE && isPublic) return backup('public-link');
-    // Qwen-only test runs (access key required): no backup, so the score is Qwen's own
-    const noBackup = !isPublic && req.headers.get('X-SolarMind-No-Backup') === '1';
-    if (env.CLAUDE && !noBackup && Date.now() < qwenPausedUntil) return backup('qwen-daily-limit');
-    if (env.CLAUDE && req.headers.get('X-SolarMind-Test-Backup') === '1') return backup('test'); // token already checked: lets us verify the backup path live
+  if (env.LLM_URL) {
     try {
-      return json(await qwenStep(env.AI!, messages as any, env.QWEN_EFFORT || undefined));
+      return json(await ollamaStep(env.LLM_URL, env.LLM_MODEL || 'qwen3:8b', messages));
     } catch (e) {
-      const m = String((e as Error)?.message ?? e);
-      const quota = /4006|neurons|daily|quota|limit/i.test(m);
-      if (quota) qwenPausedUntil = nextUtcMidnight();
-      if (env.CLAUDE && !noBackup) return backup(quota ? 'qwen-daily-limit' : 'qwen-error');
-      if (quota) return json({ error: 'Qwen daily free limit reached, try again later' }, 429);
-      return json({ error: `Qwen (Workers AI) error: ${m.slice(0, 200)}` }, 502);
+      return json({ error: `Local Qwen (Ollama) error: ${String((e as Error)?.message ?? e).slice(0, 200)}` }, 502);
     }
   }
-  const anthropic = client ?? new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  if (Date.now() < qwenPausedUntil) return qwenLimit();
   try {
-    const msg = await anthropic.messages.create({
-      model: MODEL,
-      max_tokens: 8000,
-      system: SYSTEM,
-      tools: TOOLS,
-      messages,
-    });
-    return json(msg);
+    return json(await qwenStep(env.AI!, messages, env.QWEN_EFFORT || undefined));
   } catch (e) {
-    if (e instanceof Anthropic.RateLimitError) return json({ error: 'Claude rate limit reached, try again in a minute' }, 429);
-    if (e instanceof Anthropic.AuthenticationError) return json({ error: 'The server API key is invalid' }, 502);
-    if (e instanceof Anthropic.APIConnectionError) return json({ error: 'Could not reach the Claude API' }, 502);
-    if (e instanceof Anthropic.APIError) return json({ error: `Claude API error ${e.status ?? ''}: ${e.type ?? e.message}` }, 502);
-    return json({ error: (e as Error)?.message ?? 'unknown error' }, 500);
+    const m = String((e as Error)?.message ?? e);
+    if (/4006|neurons|daily|quota|limit/i.test(m)) {
+      qwenPausedUntil = nextUtcMidnight();
+      return qwenLimit();
+    }
+    return json({ error: `Qwen (Workers AI) error: ${m.slice(0, 200)}` }, 502);
   }
 }
 

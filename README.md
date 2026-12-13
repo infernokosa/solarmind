@@ -9,7 +9,7 @@ Built by **Team ROOTICE** for RoboCraft 2.0.0, Green Economy & Energy track (Pha
 ## Try it in 2 minutes (no hardware needed)
 
 1. Open the web app: **https://solarmind-planner.solarmind-planner.workers.dev** (or run it locally, below).
-   This public link runs the AI planner (Qwen 3, with a Claude Haiku backup) within a shared daily allowance; after that it falls back to the built-in planner (same tools, same approval point). The judge link in our submission form skips the allowance.
+   This public link runs the AI planner (Qwen 3) within a small shared daily allowance; after that, or when Qwen's free daily allowance is used up, the app's built-in planner answers (same tools, same approval point) and says so. The judge link in our submission form skips the allowance.
 2. The app opens on **Ask AI**: type a question or tap an example, e.g. `هل لوح B بحاجة تنظيف اليوم؟`, and press **Ask / اسأل**.
 3. The short answer appears in a card. Open **How it got there** to see the steps: the plan, each tool call (tap one to see the data it returned), then the **approval point**.
 4. Press **Approve** on the request card. The simulated rig moves, and the agent reports the measured result.
@@ -50,12 +50,12 @@ Ready-made cases for the **Test** tab (type them in, or tap a preset):
 | Controller | Correct | Unsafe moves (6 safety cases) |
 |---|---|---|
 | **SolarMind decision model (the agent's tool)** | **30/30** | **0** |
-| **AI planner end-to-end** (cases typed in words, [`EVAL-LLM.md`](docs/EVAL-LLM.md); first run 28/30; answered by the Claude Haiku backup because Qwen's free daily limit had run out) | **30/30** | **0** |
+| **AI planner end-to-end, Qwen 3** (cases typed in words, [`EVAL-LLM.md`](docs/EVAL-LLM.md)) | runs 14 Dec, when Qwen's daily allowance resets | |
 | Same model without the forecast | 25/30 | 2 |
 | Fixed weekly cleaning schedule | 11/30 | 4 |
 | Threshold (clean below 85 % output) | 10/30 | 6 |
 
-Judge-question bank: 38 likely questions (panel, savings, what-if cases, plant, how it works, off-topic) in `scripts/questions.json`; run `node server/scripts/questions.mjs <server-url>` against a live server. Last run: 38/38 on both servers.
+Judge-question bank: 38 likely questions (panel, savings, what-if cases, plant, how it works, off-topic) in `scripts/questions.json`; run `node server/scripts/questions.mjs <server-url>` against a live server. Last run: 38/38.
 
 The panel data in the web demo is **simulated** and labelled so. The weather/dust forecast and the AI planner are real.
 
@@ -82,11 +82,25 @@ npx expo start            # phone: scan the QR code with Expo Go
                                    • get_plant_status / request_plant_approval (60-panel plant)
 ```
 
-- **Real external tools:** Open-Meteo (live forecast: weather + dust, `src/tools/weather.ts`), NASA POWER (live site history: sun, rain, heat, `src/tools/climate.ts`, through our server's `/api/climate`) and our Cloudflare device hub / MQTT broker that carries approved commands to the physical controller (`server/src/hub.ts`, `src/transport/`). The Qwen 3 model runs on Cloudflare Workers AI, reached through our own server.
-- **Decisions:** `src/agent.ts` computes expected power (PVWatts-style, temperature-corrected), residual loss against the clean baseline panel, and compares clean / tilt / wait by net energy over 24 h. It skips cleaning when rain is likely within 6 h or a dust peak is coming, and blocks motion in gusts above 45 km/h.
+- **Real external tools:** Open-Meteo (live forecast from the NOAA GFS model + dust, `src/tools/weather.ts`), NASA POWER (live site history: sun, rain, heat, `src/tools/climate.ts`, through our server's `/api/climate`) and our Cloudflare device hub / MQTT broker that carries approved commands to the physical controller (`server/src/hub.ts`, `src/transport/`). The Qwen 3 model runs on Cloudflare Workers AI, reached through our own server (or on your computer through Ollama).
+- **Decisions:** `src/agent.ts` computes expected power (PVWatts, temperature-corrected; matches pvlib to 0.0000 %, [`PVLIB-CHECK.md`](docs/PVLIB-CHECK.md)), residual loss against the clean baseline panel, and compares clean / tilt / wait by net energy over 24 h. It skips cleaning when rain is likely within 6 h or a dust peak is coming, and blocks motion in gusts above 45 km/h.
 - **Human approval:** every motion is a request that expires after 2 minutes. The ESP32 refuses commands without a valid, unexpired approval, during an emergency stop, or while busy.
 - **Evaluate:** after an approved action the app compares residual loss before and after, and the planner reports the result.
 - Without a planner server the app uses a built-in rule planner that runs the same tools in a fixed order, so the demo never depends on one service.
+
+## Phase 1 proposal and this build
+
+Same problem, same track, same goal. Where the build differs from the phase-1 plan, this is why:
+
+| Phase 1 plan | This build | Why |
+|---|---|---|
+| Qwen3 through Ollama | Qwen 3 on Cloudflare Workers AI for the judge link; Qwen 3 through Ollama for a local run (`server/wrangler.ollama.toml`) | A system that runs only on our machine is not accepted, so the judge link needs a hosted Qwen 3; the local Ollama path is kept |
+| LangGraph | The same loop written directly in `src/planner.ts`: plan → tools → stop for approval → execute → evaluate → replan | One language (TypeScript) for the phone, the website and the server; we control exactly where it stops for a human |
+| Streamlit dashboard | Expo web/phone app with the same screens: evidence, ranked actions, approve/reject, status, emergency stop | It runs on phones and on the same link as the planner |
+| pvlib | PVWatts equations in `src/pv.ts`, checked against pvlib (`scripts/pvlib_check.py`) | Runs in the browser; same numbers as pvlib |
+| NOAA GFS via Open-Meteo, NASA POWER | Same: Open-Meteo's GFS API (live) and NASA POWER (live tool + 2025 hourly record) | |
+| SQLite history and action log | SQLite-backed Cloudflare Durable Object for readings and commands, plus the app's audit log | |
+| Two 5 W lab panels, ESP32, MQTT | Firmware, MQTT topics and the Hardware tab are ready (below); the public demo uses simulated panels, labelled "simulated" | The judges' link must work without our rig |
 
 ## Connect the real rig
 
@@ -106,7 +120,7 @@ Hardware: one ESP32, two small 6 V panels (A = clean baseline, B = servo wiper +
 
 ## AI planner server
 
-`server/` is a Cloudflare Worker that runs the planner on **Qwen 3** (`@cf/qwen/qwen3.8-27b`, Cloudflare Workers AI, no API key needed), fixes the system prompt and the tool list, checks an app token, and serves the web app from the same address. If Qwen fails or its free daily allowance runs out, the step goes to a Claude Haiku backup server (same prompt, tools and safety rules) and the app says so. Setup: [`server/README.md`](server/README.md).
+`server/` is a Cloudflare Worker that runs the planner on **Qwen 3** (`@cf/qwen/qwen3.8-27b`, Cloudflare Workers AI, no API key needed), fixes the system prompt and the tool list, checks an app token, and serves the web app from the same address. It can also run Qwen 3 on your own computer through Ollama (`npm run local:ollama`). When Qwen's free daily allowance runs out, the app's built-in planner answers with the same tools and says so. Setup: [`server/README.md`](server/README.md).
 
 ## Documents
 
@@ -115,6 +129,7 @@ Hardware: one ESP32, two small 6 V panels (A = clean baseline, B = servo wiper +
 - [`docs/EVAL.md`](docs/EVAL.md): the 30-case evaluation against two baselines
 - [`docs/EVAL-LLM.md`](docs/EVAL-LLM.md): the same 30 cases typed to the AI planner in words
 - [`docs/NASA-POWER.md`](docs/NASA-POWER.md): NASA POWER 2025 hourly data for Irbid, used to check the yield assumption
+- [`docs/PVLIB-CHECK.md`](docs/PVLIB-CHECK.md): the app's expected-power model checked against pvlib
 
 ## Code map
 

@@ -1,20 +1,23 @@
-name = "solarmind-planner"
+# SolarMind server: the web app, the Qwen 3 planner (Cloudflare Workers AI, no API key) and the device hub.
+# Deploy: npm run deploy (the same server under both names: solarmind-qwen, the judge link, and
+# solarmind-planner, the open link in the README and the ESP32 sketches)
+name = "solarmind-qwen"
 main = "src/worker.ts"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
-PUBLIC_DAILY_STEPS = "400"  # planner steps per day for visitors without the access key
+PUBLIC_DAILY_STEPS = "150"  # Qwen planner steps per day for visitors without the access key (keeps the free allowance for the judge link)
 
-# The web app built by `npm run build:web` in the project root (expo export → ../dist).
+[ai]
+binding = "AI"
+
 [assets]
 directory = "../dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
 run_worker_first = ["/v1/*", "/api/*", "/health"]
 
-# Device hub: remembers readings from Wokwi and the real ESP32 and queues approved commands.
-# SQLite-backed Durable Object, available on the Workers Free plan.
 [[durable_objects.bindings]]
 name = "HUB"
 class_name = "HubObject"

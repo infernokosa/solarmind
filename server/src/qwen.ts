@@ -13,7 +13,7 @@ export interface AiBinding {
 }
 
 type Block = { type: string; [k: string]: any };
-type InMsg = { role: 'user' | 'assistant'; content: string | Block[] };
+export type InMsg = { role: 'user' | 'assistant'; content: string | Block[] };
 type OaMsg = { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; tool_calls?: any[]; tool_call_id?: string; name?: string };
 
 const QWEN_RULES = `
@@ -137,4 +137,15 @@ export async function qwenStep(ai: AiBinding, messages: InMsg[], effort: string 
     reasoning_effort: effort,
   });
   return fromOpenAI(res);
+}
+
+/** Same step on an OpenAI-compatible server, e.g. Qwen 3 on the team's computer through Ollama. */
+export async function ollamaStep(baseUrl: string, model: string, messages: InMsg[]) {
+  const res = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, messages: toOpenAI(messages), tools: QWEN_TOOLS, max_tokens: 2000, temperature: 0.2, reasoning_effort: 'low' }),
+  });
+  if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 200)}`);
+  return fromOpenAI(await res.json(), `${model} (Ollama)`);
 }

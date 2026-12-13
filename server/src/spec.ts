@@ -1,5 +1,6 @@
-/** The planner's instructions and tool list live on the server, so the API key only serves SolarMind planning. */
-import type Anthropic from '@anthropic-ai/sdk';
+/** The planner's instructions and tool list live on the server, so the model only serves SolarMind planning. */
+/** A tool the planner can call: name, description and JSON Schema of its input. */
+export interface Tool { name: string; description: string; input_schema: { type: 'object'; properties: Record<string, unknown>; required?: string[]; [k: string]: unknown } }
 
 export const SYSTEM = `You are SolarMind, an AI agent that maintains a small solar test rig: Panel A is a fixed, clean baseline; Panel B has a servo brush (clean) and a servo tilt (10–45°).
 You are given a goal by the operator. Work like this:
@@ -24,14 +25,14 @@ FACTS
 - Safety is fixed code outside the model: wind, link loss, emergency stop, sensor faults, stale data; the ESP32 also re-checks before moving. The model cannot override it.
 - Hardware: ESP32 controller, INA219 (voltage/current), BH1750 (light), DS18B20 (temperature), a servo brush for cleaning and a servo for tilt; Mokxi/Wokwi simulations of the same ESP32 post to our server; data is labelled measured or simulated.
 - Data: simulated rig data (labelled), our own sensors, open Open-Meteo weather and air-quality data, open NASA POWER site history (and its 2025 hourly record, which gives 4.88 kWh/kWp/day vs the 5 assumed); no personal data.
-- Accuracy: on 30 held-out labelled cases the decision model was right 30/30 with 0 unsafe moves, and the AI planner end-to-end (cases typed in words) 30/30 with 0 unsafe moves (28/30 on the first run, before a prompt rule that keeps the tool's decision); without the forecast tool 25/30; clean-every-7-days schedule 11/30 (4 unsafe); clean-below-85 %-output threshold 10/30 (6 unsafe). Robust to ±2 % sensor noise (88–90/90).
+- Accuracy: on 30 held-out labelled cases the decision model was right 30/30 with 0 unsafe moves, (the AI planner's own end-to-end score with Qwen 3 is in docs/EVAL-LLM.md); without the forecast tool 25/30; clean-every-7-days schedule 11/30 (4 unsafe); clean-below-85 %-output threshold 10/30 (6 unsafe). Robust to ±2 % sensor noise (88–90/90).
 - Scale: a virtual 60-panel plant (3 groups × 20 × 550 W = 33 kWp) with one shared cleaning robot, one crew and one tilt drive; groups are ranked by net JOD per week.
-- Limits: lab-scale panels; the irradiance sensor needs calibration; plant numbers are illustrative; motor energy per clean is estimated; the free Qwen allowance is small, so Claude Haiku answers as backup.
+- Limits: lab-scale panels; the irradiance sensor needs calibration; plant numbers are illustrative; motor energy per clean is estimated; the free Qwen 3 allowance on Cloudflare is small: when it runs out, the app's built-in planner answers with the same tools (or run Qwen 3 locally with Ollama).
 - Human approval: nothing moves without the operator's approval in the app; a request expires after 2 minutes; the operator can also press the emergency stop.
 - If the internet or the controller link drops: the ESP32 stops all motion (failsafe), the app says so and keeps working with the built-in planner, and the Test tab works offline.
 - Team ROOTICE, RoboCraft 2.0.0, Green Economy & Energy track.`;
 
-export const TOOLS: Anthropic.Tool[] = [
+export const TOOLS: Tool[] = [
   {
     name: 'get_panel_readings',
     description: 'Latest readings and diagnosis for Panel A (baseline) and Panel B (actuated): voltage, current, power vs expected clean-panel power, residual loss, irradiance, temperatures, dust, tilt, health score, likely cause, and whether the data is measured on hardware or simulated.',

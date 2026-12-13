@@ -7,8 +7,8 @@
 | Part | Technology | Role |
 |---|---|---|
 | App | Expo / React Native (Android, iPhone, web) | Agent loop, tools, decisions, approvals, audit log |
-| Planner | Qwen 3 (`@cf/qwen/qwen3.8-27b`) on Cloudflare Workers AI, behind our Worker | Turns a goal into steps and tool calls |
-| Weather tools | Open-Meteo forecast + air-quality APIs (next 24 h); NASA POWER daily history (rain last 35 days; sun same season last year) and 2025 hourly record (yield check) | Rain, wind, irradiance, surface dust for the site; NASA POWER gives 4.88 kWh/kWp/day vs the 5 assumed |
+| Planner | Qwen 3 (`@cf/qwen/qwen3.8-27b`) on Cloudflare Workers AI behind our Worker, or Qwen 3 locally through Ollama | Turns a goal into steps and tool calls |
+| Weather tools | NOAA GFS forecast via Open-Meteo + air-quality API (next 24 h); NASA POWER daily history (rain last 35 days; sun same season last year) and 2025 hourly record (yield check) | Rain, wind, irradiance, surface dust for the site; NASA POWER gives 4.88 kWh/kWp/day vs the 5 assumed |
 | Controller link | MQTT over TLS (HiveMQ Cloud) | Telemetry up, approved commands down |
 | Rig | ESP32, 2 × 6 V panels, INA219 × 2, BH1750, DS18B20, 2 servos, e-stop | Panel A baseline; Panel B brush + tilt |
 
@@ -18,7 +18,7 @@
 2. **Plan**: Qwen 3 replies with a short numbered plan, then calls tools. The server fixes the model, prompt and tool list; the app runs the tools.
 3. **Tools** (all return live data, none return fixed answers):
    - `get_panel_readings`: voltage, current, power, expected clean power, residual loss, temperatures, dust, tilt, diagnosis.
-   - `get_weather_forecast`: Open-Meteo, fetched on each call.
+   - `get_weather_forecast`: NOAA GFS via Open-Meteo, fetched on each call.
    - `get_site_climate`: NASA POWER daily history, fetched on each call: rain over the last 35 days, sun and implied yield for the same season last year (NASA publishes sun weeks late), rain days, days since the last washing rain.
    - `compare_actions`: the engineering model below.
    - `get_controller_status`: link, data age, actuator state, e-stop, safety blocks.
@@ -40,7 +40,7 @@ A background rule loop (every 2 s) runs the same model and safety checks, so the
 - Options compared by net energy over 24 h: gain from cleaning (r minus 2 % model error), gain from tilting to the 28° optimum, minus the motor energy; "wait" is always an option.
 - Weather rules: skip cleaning if rain ≥ 60 % within 6 h, or if a dust peak > 150 µg/m³ is coming; block all motion if gusts > 45 km/h.
 
-**Same model family as phase 1, hosted:** phase 1 planned Qwen3 + LangGraph + Ollama. We kept Qwen 3, but run it on Cloudflare Workers AI instead of a local Ollama, because a system that works only on our own machine is not accepted; the judges' link works from anywhere with no key on the phone. The agent loop (plan → tools → approval pause → evaluation) is written directly in `src/planner.ts` instead of LangGraph, so we control exactly where it stops for a human. If Qwen fails or its free daily allowance runs out, the server hands the step to a Claude Haiku backup (same prompt, tools and loop) and the app shows that the backup answered.
+**Phase 1 plan vs this build:** same problem, track and goal. Qwen 3 runs on Cloudflare Workers AI for the judge link (a system that runs only on our machine is not accepted) and through Ollama locally (`server/wrangler.ollama.toml`). The loop is written in `src/planner.ts` instead of LangGraph, so we control where it stops for a human; the Expo app replaces Streamlit so it works on phones; the PVWatts equations match pvlib exactly (`docs/PVLIB-CHECK.md`). No other AI model: when Qwen's free daily allowance runs out, the built-in planner answers and says so.
 
 ## 4. Safety (deterministic, outside the model)
 
@@ -50,13 +50,13 @@ A background rule loop (every 2 s) runs the same model and safety checks, so the
 
 ## 5. Evaluation and plant scale
 
-- **30 held-out cases** (`src/eval/cases.ts`, results in `docs/EVAL.md`): soiling, clouds, rain coming, dust peak, tilt, hot spot, sensor fault, link loss, high wind, unexplained loss, heat, normal. Labels were written from fixed engineering rules before running the agent. Result: decision model 30/30, the AI planner end-to-end (cases typed in words, `docs/EVAL-LLM.md`) 30/30 with 0 unsafe moves (28/30 before prompt rule 13; this run was answered by the Claude Haiku backup, as Qwen's free daily limit had run out), the same model without the forecast 25/30, fixed weekly schedule 11/30, simple threshold 10/30; 0 unsafe moves for the agent in the 6 safety cases (schedule 4, threshold 6). With ±2 % random sensor error, 3 trials per case, the model stays at 88–90/90 (only the borderline 10 %-dirt case can flip).
+- **30 held-out cases** (`src/eval/cases.ts`, results in `docs/EVAL.md`): soiling, clouds, rain coming, dust peak, tilt, hot spot, sensor fault, link loss, high wind, unexplained loss, heat, normal. Labels were written from fixed engineering rules before running the agent. Result: decision model 30/30, the AI planner end-to-end with Qwen 3 (cases typed in words, `docs/EVAL-LLM.md`, run on 14 Dec), the same model without the forecast 25/30, fixed weekly schedule 11/30, simple threshold 10/30; 0 unsafe moves for the agent in the 6 safety cases (schedule 4, threshold 6). With ±2 % random sensor error, 3 trials per case, the model stays at 88–90/90 (only the borderline 10 %-dirt case can flip).
 - **Judge input:** the Test tab turns any typed situation into sensor readings with the rig's physics and runs the real `analyse()`/`plan()`; nothing is pre-stored.
 - **60-panel plant** (`src/plant.ts`): 3 groups × 20 × 550 W = 33 kWp, one cleaning robot, one crew, one tilt drive. Each group's options are valued in JOD over a week (0.10 JOD/kWh, 2 JOD water and wear per robot pass); hot spots go first, then money. Groups that lose a resource conflict are queued, each job needs approval (the AI agent explains the order and asks), and the plant is re-evaluated after every job. Weather rules (rain, dust peak, wind) apply to all groups. All plant data is simulated.
 
 ## 6. Running it
 
-- **Judges:** one Cloudflare Worker link serves the web app and the planner; it runs the full agent with simulated panel data (labelled) and the real Open-Meteo tool; the judge link runs the Qwen 3 planner (the open link and Qwen's daily limit use the Claude Haiku backup); demo scenarios inject dust, clouds, hot spots, faults and link loss.
+- **Judges:** one Cloudflare Worker link serves the web app and the planner; it runs the full agent with simulated panel data (labelled) and the real Open-Meteo tool; the judge link and the open link both run the Qwen 3 planner (the open link within a small daily share; when Qwen's free allowance runs out, the built-in planner answers); demo scenarios inject dust, clouds, hot spots, faults and link loss.
 - **Rig:** the same app in "Real hardware" mode; the Hardware tab shows a bring-up checklist, raw MQTT messages, calibration and motion tests.
 
 ## 7. Limits
