@@ -6,6 +6,7 @@ import { C } from '../theme';
 import { Button, Card, Pill, s } from '../components/ui';
 import { ProposalCard } from '../components/ProposalCard';
 import { DayPlanCard } from '../components/DayPlanCard';
+import { plant, usePlant } from '../plant';
 
 const logColor = { info: C.dim, decision: C.sun, approval: C.good, command: C.info, outcome: C.good, safety: C.bad, tool: '#B48CFF' } as const;
 
@@ -73,6 +74,7 @@ export function Agent() {
   const pendingIds = new Set(st.proposals.filter((p) => p.status === 'pending').map((p) => p.id));
   const pending = st.proposals.filter((p) => pendingIds.has(p.id));
   const others = st.proposals.filter((p) => !pendingIds.has(p.id));
+  const plantJobs = usePlant((x) => x.jobs).filter((j) => j.status === 'pending' && j.origin === 'planner');
   const showSteps = stepsOpen ?? (pl.running || !answer);
 
   return (
@@ -104,10 +106,20 @@ export function Agent() {
         </Card>
       ) : null}
 
-      {pending.length ? (
+      {pending.length || plantJobs.length ? (
         <>
           <Text style={{ color: C.sun, fontSize: 15, fontWeight: '800', marginVertical: 6 }}>Needs your approval</Text>
           {pending.map((p) => <ProposalCard key={p.id} p={p} />)}
+          {plantJobs.map((j) => (
+            <Card key={j.id} style={{ borderColor: C.sun }} title={`${j.action === 'clean' ? 'Clean' : j.action === 'tilt' ? 'Tilt' : 'Inspect'} plant group ${j.group}`} right={<Pill text="AI plan · 60 panels" color={C.dim} />}>
+              <Text style={s.body}>{j.reason}</Text>
+              {j.netJod7d > 0 ? <Text style={{ color: C.good, fontWeight: '700', marginTop: 4 }}>+{j.netJod7d.toFixed(2)} JOD / week (estimate)</Text> : null}
+              <View style={[s.row, { marginTop: 10 }]}>
+                <Button title="Approve" color={C.good} onPress={() => plant.approve(j.id)} />
+                <Button title="Reject" outline color={C.bad} onPress={() => plant.reject(j.id)} />
+              </View>
+            </Card>
+          ))}
         </>
       ) : null}
 

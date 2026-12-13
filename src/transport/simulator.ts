@@ -42,6 +42,12 @@ export class SimulatorTransport implements Transport {
     this.timer = undefined;
   }
 
+  /** Air temperature from the weather tool, so the simulated rig and the forecast agree. */
+  private airC = 31;
+  setAirTemp(t: number) {
+    if (Number.isFinite(t)) this.airC = t;
+  }
+
   setScenario(s: Scenario) {
     this.scenario = s;
     if (s === 'dusty') {
@@ -98,7 +104,7 @@ export class SimulatorTransport implements Transport {
 
     // Sun: high-noon lab lamp / clear day with gentle drift, clouds make it drop and flicker.
     const base = this.scenario === 'cloudy' ? rnd(180, 320) : 860 + 40 * Math.sin(this.tick / 40) + rnd(-12, 12);
-    const ambient = 31 + 1.5 * Math.sin(this.tick / 90);
+    const ambient = this.airC + 0.5 * Math.sin(this.tick / 90);
 
     for (const id of ['A', 'B'] as PanelId[]) {
       const p = this.panels[id];

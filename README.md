@@ -111,6 +111,8 @@ Hardware: one ESP32, two small 6 V panels (A = clean baseline, B = servo wiper +
 - [`docs/TECHNICAL.md`](docs/TECHNICAL.md) ([PDF, 2 pages](docs/TECHNICAL.pdf)): technical description
 - [`docs/DATA.md`](docs/DATA.md): data sources (simulated + open data, no personal data)
 - [`docs/EVAL.md`](docs/EVAL.md): the 30-case evaluation against two baselines
+- [`docs/EVAL-LLM.md`](docs/EVAL-LLM.md): the same 30 cases typed to the AI planner in words
+- [`docs/NASA-POWER.md`](docs/NASA-POWER.md): NASA POWER 2025 hourly data for Irbid, used to check the yield assumption
 
 ## Code map
 

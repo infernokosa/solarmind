@@ -182,6 +182,7 @@ class Engine {
       s.mode === 'mqtt' ? new MqttTransport(s.mqtt)
       : s.mode === 'cloud' ? new CloudTransport({ server: this.serverUrl(), token: s.plannerToken, source: s.cloudSource })
       : new SimulatorTransport();
+    if (this.transport instanceof SimulatorTransport && this.state.weather) this.transport.setAirTemp(this.state.weather.now.tempC);
     this.set({ telemetry: {}, thermal: {}, photo: {}, status: {}, analysis: {}, history: { A: [], B: [] }, diag: { messages: 0, lastAt: {}, raw: [], retainedEstop: null } });
     if (s.mode === 'cloud' && !this.serverUrl()) this.addLog('safety', 'No SolarMind server set: Settings → SolarMind server → paste the URL');
     this.addLog('info',
@@ -227,12 +228,14 @@ class Engine {
     if (weatherMode && weatherMode !== 'live') {
       const w = demoWeather(weatherMode, site.lat, site.lon);
       this.set({ weather: w, weatherError: undefined });
+      if (this.transport instanceof SimulatorTransport) this.transport.setAirTemp(w.now.tempC);
       return w;
     }
     try {
       const w = await fetchWeather(site.lat, site.lon);
       if (!this.state.weather) this.addLog('tool', `Open-Meteo: ${weatherSummary(w)}`);
       this.set({ weather: w, weatherError: undefined });
+      if (this.transport instanceof SimulatorTransport) this.transport.setAirTemp(w.now.tempC);
       return w;
     } catch (e: any) {
       this.set({ weatherError: e?.message ?? String(e) });

@@ -22,6 +22,7 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
 import { Hardware } from './src/screens/Hardware';
 import { Test } from './src/screens/Test';
 import { Plant } from './src/screens/Plant';
+import { nav } from './src/nav';
 
 const TABS = [
   { id: 'agent', label: 'Ask AI', C: Agent },
@@ -51,6 +52,7 @@ function Shell() {
   const mode = useEngine((s) => s.settings.mode);
   const cloudSource = useEngine((s) => s.settings.cloudSource);
   const pending = useEngine((s) => s.proposals.filter((p) => p.status === 'pending').length);
+  useEffect(() => nav.onChange((t) => setTab(t as any)), []);
   useEffect(() => {
     engine.boot();
     return () => engine.stop();

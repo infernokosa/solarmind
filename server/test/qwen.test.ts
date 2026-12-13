@@ -84,5 +84,22 @@ const post = (body: unknown) => new Request('https://x/v1/plan-step', { method: 
   const h2: any = await (await handle(new Request('https://x/health'), env)).json();
   assert.equal(h2.qwenPaused, true);
   assert.equal(h2.backup, 'claude-haiku-5-5');
+  // 8. the access key can ask for a Qwen-only answer (no backup): a paused Qwen is tried and its limit is returned
+  env.AI.run = async () => { throw new Error('4006: daily free allocation used'); };
+  const noBackup = new Request('https://x/v1/plan-step', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SolarMind-Token': 'secret', 'X-SolarMind-No-Backup': '1' }, body: JSON.stringify({ messages: history }) });
+  r = await handle(noBackup, env);
+  assert.equal(r.status, 429);
+  assert.equal(backupCalls, 2);
+  // 9. the open link (no key) goes to the backup, keeping Qwen's allowance for the judge link
+  let quotaAsked = 0;
+  env.PUBLIC_DAILY_STEPS = '5';
+  env.HUB = { idFromName: () => 'id', get: () => ({ fetch: async () => { quotaAsked++; return new Response(JSON.stringify({ ok: true })); } }) };
+  qwenTried = false;
+  env.AI.run = async () => { qwenTried = true; return { choices: [{ message: { content: 'q' } }] }; };
+  r = await handle(new Request('https://x/v1/plan-step', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history }) }), env);
+  assert.equal(r.status, 200);
+  assert.equal(qwenTried, false);
+  assert.equal(quotaAsked, 1);
+  assert.equal(((await r.json()) as any).backup, 'public-link');
   console.log('qwen tests passed');
 })();

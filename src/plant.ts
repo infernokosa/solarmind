@@ -91,7 +91,7 @@ export const PLANT_PRESETS: { id: string; label: string; groups: Omit<Group, 'na
 const NAMES: Record<GroupId, string> = { G1: 'Group 1 (row A)', G2: 'Group 2 (row B)', G3: 'Group 3 (row C)' };
 
 /** Pure planning step: options per group, ranked by net JOD over a week, with shared resources. */
-export function planPlant(groups: Group[], w: PlantWeather, busy: { robot: boolean; crew: boolean; tilt: boolean }): GroupPlan[] {
+export function planPlant(groups: Group[], w: PlantWeather, busy: { robot: boolean; crew: boolean; tilt: boolean }, holders: Partial<Record<'robot' | 'crew' | 'tilt drive', string>> = {}): GroupPlan[] {
   const windBlocked = w.gustKmh > WEATHER_LIMITS.maxGustKmhForMotion;
   const rainSoon = w.rainInHours !== null && w.rainInHours <= WEATHER_LIMITS.rainSkipCleanHours;
   const stormSoon = w.dustPeak !== null && w.dustPeak > WEATHER_LIMITS.dustStormUgm3 && (w.dustPeakInHours ?? 0) > 0;
@@ -129,7 +129,9 @@ export function planPlant(groups: Group[], w: PlantWeather, busy: { robot: boole
   order.forEach((p, i) => {
     p.rank = i + 1;
     if (p.resource) {
-      if (taken[p.resource]) {
+      if (holders[p.resource as 'robot'] === p.group) {
+        taken[p.resource] = true; // this group already holds it (its own job is waiting or running)
+      } else if (taken[p.resource]) {
         p.queued = true;
         p.reason += ` Queued: the ${p.resource} is ${busy[p.resource === 'robot' ? 'robot' : p.resource === 'crew' ? 'crew' : 'tilt'] ? 'busy with another job' : 'assigned to a higher-value group'}.`;
       } else taken[p.resource] = true;
@@ -175,7 +177,9 @@ class PlantStore {
 
   /** Re-evaluate: rank groups and open approval requests for the jobs that got a free resource. */
   evaluate() {
-    const plans = planPlant(this.state.groups, this.state.weather, this.busy());
+    const run = this.state.jobs.filter((j) => j.status === 'executing' || j.status === 'pending');
+    const holder = (a: string) => run.find((j) => j.action === a)?.group;
+    const plans = planPlant(this.state.groups, this.state.weather, this.busy(), { robot: holder('clean'), crew: holder('inspect'), 'tilt drive': holder('tilt') });
     this.set({ plans });
     for (const p of plans) {
       if (p.queued || (p.action !== 'clean' && p.action !== 'tilt' && p.action !== 'inspect')) continue;
@@ -186,7 +190,15 @@ class PlantStore {
 
   request(group: GroupId, action: 'clean' | 'tilt' | 'inspect', reason: string, origin: PlantJob['origin']): PlantJob | string {
     const plan = this.state.plans.find((p) => p.group === group);
-    if (this.state.jobs.some((j) => j.group === group && (j.status === 'pending' || j.status === 'executing'))) return `${group} already has a job waiting or running.`;
+    const open = this.state.jobs.find((j) => j.group === group && (j.status === 'pending' || j.status === 'executing'));
+    if (open && open.status === 'pending' && open.action === action && open.origin === 'rules' && origin === 'planner') {
+      // the agent takes over the automatic request for the same job, with its own reason
+      const taken = { ...open, origin, reason: reason || open.reason };
+      this.set({ jobs: this.state.jobs.map((j) => (j.id === open.id ? taken : j)) });
+      this.log(`The AI agent took over the request: ${action} ${group}. ${reason}`);
+      return taken;
+    }
+    if (open) return `${group} already has a job waiting or running.`;
     const resBusy = this.busy();
     if (action === 'clean' && resBusy.robot) return 'The cleaning robot is already booked for another group.';
     if (action === 'inspect' && resBusy.crew) return 'The maintenance crew is already booked.';

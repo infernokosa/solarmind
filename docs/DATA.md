@@ -8,6 +8,7 @@ SolarMind uses **no personal data**. Nothing about users is collected or sent an
 | Panel readings on the rig | Our ESP32 sensors (INA219, BH1750, DS18B20) | Measured on our own lab panels, tagged `measured` | Hardware demo |
 | Weather forecast (temperature, cloud, rain probability, wind, irradiance) | [Open-Meteo Forecast API](https://open-meteo.com/en/docs) | Open data, free for non-commercial use | Decision timing, wind safety |
 | Surface dust and aerosol optical depth | [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api) | Open data (CAMS model), free for non-commercial use | Dust level when the rig has no dust sensor; dust-peak timing |
+| Historical hourly weather for Irbid, 2025 (sun on a flat surface, air temperature, wind; 8,760 hours) | [NASA POWER](https://power.larc.nasa.gov/) hourly API, via `scripts/nasa-power.mjs` | Open data (NASA), no key | Checks the 5 kWh/kWp/day yield assumption: [`NASA-POWER.md`](NASA-POWER.md) |
 | Planning constants (5 kWh/kWp/day yield, 0.1 JOD/kWh, 0.607 kg CO₂/kWh, 33 kWp example plant) | Phase 1 report assumptions | Published assumptions, illustrative | Scaled savings shown in the app |
 
 What leaves the device:

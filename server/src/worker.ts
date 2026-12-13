@@ -49,7 +49,7 @@ const MAX_MESSAGES = 40;
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, X-SolarMind-Token, X-Device-Key, X-SolarMind-Test-Backup',
+  'Access-Control-Allow-Headers': 'Content-Type, X-SolarMind-Token, X-Device-Key, X-SolarMind-Test-Backup, X-SolarMind-No-Backup',
   'Access-Control-Expose-Headers': 'X-SolarMind-Backup',
 };
 const publicLimit = (env: Env) => Math.max(0, Math.min(2000, Number(env.PUBLIC_DAILY_STEPS ?? 0) || 0));
@@ -65,7 +65,8 @@ export async function handle(req: Request, env: Env, client?: Anthropic): Promis
     if (env.ASSETS && req.method === 'GET') return env.ASSETS.fetch(req); // serve the web app
     return json({ error: 'not found' }, 404);
   }
-  if (env.APP_TOKEN && req.headers.get('X-SolarMind-Token') !== env.APP_TOKEN) {
+  const isPublic = !!env.APP_TOKEN && req.headers.get('X-SolarMind-Token') !== env.APP_TOKEN;
+  if (isPublic) {
     // no (or wrong) token: allowed only within the small public daily allowance
     if (!publicLimit(env) || !env.HUB) return json({ error: 'bad app token' }, 401);
     const stub = env.HUB.get(env.HUB.idFromName('hub'));
@@ -91,12 +92,16 @@ export async function handle(req: Request, env: Env, client?: Anthropic): Promis
     // Claude backup through the service binding: same app token, same prompt and tools on that server
     const backup = async (why: string) => {
       const res = await env.CLAUDE!.fetch(new Request('https://claude.internal/v1/plan-step', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SolarMind-Token': env.APP_TOKEN ?? '' }, body: raw }));
-      const out = new Response(res.body, res);
-      for (const [k, v] of Object.entries(cors)) out.headers.set(k, v);
+      const body = (await res.json().catch(() => ({ error: 'backup server returned no JSON' }))) as Record<string, unknown>;
+      const out = json({ ...body, backup: why }, res.status); // the app says why the backup answered
       out.headers.set('X-SolarMind-Backup', why);
       return out;
     };
-    if (env.CLAUDE && Date.now() < qwenPausedUntil) return backup('qwen-daily-limit');
+    // Qwen's small free daily allowance is kept for the judge link (with the access key); the open link uses the backup
+    if (env.CLAUDE && isPublic) return backup('public-link');
+    // Qwen-only test runs (access key required): no backup, so the score is Qwen's own
+    const noBackup = !isPublic && req.headers.get('X-SolarMind-No-Backup') === '1';
+    if (env.CLAUDE && !noBackup && Date.now() < qwenPausedUntil) return backup('qwen-daily-limit');
     if (env.CLAUDE && req.headers.get('X-SolarMind-Test-Backup') === '1') return backup('test'); // token already checked: lets us verify the backup path live
     try {
       return json(await qwenStep(env.AI!, messages as any, env.QWEN_EFFORT || undefined));
@@ -104,7 +109,7 @@ export async function handle(req: Request, env: Env, client?: Anthropic): Promis
       const m = String((e as Error)?.message ?? e);
       const quota = /4006|neurons|daily|quota|limit/i.test(m);
       if (quota) qwenPausedUntil = nextUtcMidnight();
-      if (env.CLAUDE) return backup(quota ? 'qwen-daily-limit' : 'qwen-error');
+      if (env.CLAUDE && !noBackup) return backup(quota ? 'qwen-daily-limit' : 'qwen-error');
       if (quota) return json({ error: 'Qwen daily free limit reached, try again later' }, 429);
       return json({ error: `Qwen (Workers AI) error: ${m.slice(0, 200)}` }, 502);
     }

@@ -138,7 +138,7 @@ async function runTool(name: string, input: any): Promise<{ text: string; isErro
       if (!['G1', 'G2', 'G3'].includes(g) || !['clean', 'tilt', 'inspect'].includes(a)) return { text: 'group must be G1–G3 and action clean, tilt or inspect', isError: true };
       const j = plant.request(g, a, String(input.reason ?? '').slice(0, 400), 'planner');
       if (typeof j === 'string') return { text: `Not queued: ${j}`, isError: true };
-      return { text: `Plant job ${j.id} (${a} ${g}) is waiting for the operator in the 60 panels tab. Nothing has moved. Summarise and stop.` };
+      return { text: `Plant job ${j.id} (${a} ${g}) is waiting for the operator (approval card on the Ask AI page and in the 60 panels tab). Nothing has moved. Summarise and stop.` };
     }
     default:
       return { text: `Unknown tool ${name}`, isError: true };
@@ -251,7 +251,9 @@ class Planner {
       const msg = await callProxy(this.messages);
       if (this.state.model === 'Qwen 3' && /claude/i.test(String((msg as any).model ?? ''))) {
         this.set({ model: 'Claude Haiku (backup)' });
-        this.step('update', 'Qwen 3 is over its free daily limit, so the Claude Haiku backup answers (same tools, same safety rules).');
+        this.step('update', (msg as any).backup === 'public-link'
+          ? 'This open link uses the Claude Haiku backup, so Qwen 3\'s small free daily allowance stays for the judge link (same tools, same safety rules).'
+          : 'Qwen 3 is over its free daily limit, so the Claude Haiku backup answers (same tools, same safety rules).');
       }
       this.messages.push({ role: 'assistant', content: msg.content as any });
       let wrote = false;
@@ -363,9 +365,17 @@ class Planner {
       plant.evaluate();
       const top = plant.state.plans.filter((p) => !p.queued && ['clean', 'tilt', 'inspect'].includes(p.action));
       const queued = plant.state.plans.filter((p) => p.queued).map((p) => p.group);
-      this.step('answer', top.length
-        ? (ar ? `أولوية: ${top.map((p) => `${p.group} (${p.action})`).join('، ')}. ${queued.length ? `بالانتظار لأن المورد مشغول: ${queued.join('، ')}. ` : ''}الموافقة من تبويب 60 panels.` : `Priority: ${top.map((p) => `${p.group} (${p.action})`).join(', ')}. ${queued.length ? `Queued because the resource is busy: ${queued.join(', ')}. ` : ''}Approve in the 60 panels tab.`)
-        : (ar ? 'ما في مهمة مفيدة أو آمنة هلّق بالمحطة.' : 'No useful or safe plant job right now.'));
+      if (!top.length) {
+        this.step('answer', ar ? 'ما في مهمة مفيدة أو آمنة هلّق بالمحطة.' : 'No useful or safe plant job right now.');
+        return;
+      }
+      const first = top[0];
+      const req = await runTool('request_plant_approval', { group: first.group, action: first.action, reason: first.reason });
+      this.step(req.isError ? 'tool' : 'approval', TOOL_LABEL.request_plant_approval, req.text);
+      const order = top.map((p) => `${p.group} (${p.action})`).join(ar ? '، ' : ', ');
+      this.step('answer', ar
+        ? `الترتيب: ${order}. ${queued.length ? `${queued.join('، ')} بالانتظار لأن المورد مشغول. ` : ''}${req.isError ? '' : `طلبت موافقتك على ${first.action} ${first.group}${first.netJod7d > 0 ? ` (+${first.netJod7d.toFixed(2)} دينار بالأسبوع تقريباً)` : first.action === 'inspect' ? ' (أمان أولاً)' : ''}.`}`
+        : `Order: ${order}. ${queued.length ? `${queued.join(', ')} queued because the resource is busy. ` : ''}${req.isError ? '' : `I asked you to approve ${first.action} ${first.group}${first.netJod7d > 0 ? ` (about +${first.netJod7d.toFixed(2)} JOD a week)` : first.action === 'inspect' ? ' (safety first)' : ''}.`}`);
       return;
     }
     this.step('plan', ar

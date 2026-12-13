@@ -3,6 +3,10 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { C } from '../theme';
 import { Button, Card, Pill, s } from '../components/ui';
 import { plant, usePlant, PLANT, PLANT_PRESETS, type Group, type PlantAction } from '../plant';
+import { planner, usePlanner } from '../planner';
+import { nav } from '../nav';
+
+const PLANT_GOAL = 'رتّب مجموعات المحطة الثلاث حسب الأولوية، واطلب موافقتي على أهم عمل.';
 
 const actColor: Record<PlantAction, string> = { clean: C.info, tilt: C.sun, inspect: '#B48CFF', wait: C.dim, blocked: C.bad };
 
@@ -43,6 +47,7 @@ export function Plant() {
   const st = usePlant((x) => x);
   const pending = st.jobs.filter((j) => j.status === 'pending');
   const w = st.weather;
+  const running = usePlanner((x) => x.running);
   return (
     <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 30 }}>
       <Card title="Virtual plant: 60 panels, 3 groups" right={<Pill text="simulated" color={C.dim} />}>
@@ -61,6 +66,10 @@ export function Plant() {
         <Text style={s.dim}>
           Weather: gusts {w.gustKmh} km/h{w.rainInHours !== null ? `, rain in ~${w.rainInHours} h` : ', no rain soon'}{w.dustPeak !== null ? `, dust peak ${w.dustPeak} µg/m³ in ~${w.dustPeakInHours} h` : ''}.
         </Text>
+        <View style={{ marginTop: 10 }}>
+          <Button title="Ask the AI agent to plan the plant" color={C.good} disabled={running} onPress={() => { planner.run(PLANT_GOAL); nav.goTo('agent'); }} />
+          <Text style={[s.dim, { marginTop: 4 }]}>The agent reads the plant, explains the order and asks you to approve the top job.</Text>
+        </View>
         <View style={[s.row, { marginTop: 8, flexWrap: 'wrap' }]}>
           <Button title={w.rainInHours !== null ? 'Remove rain' : 'Rain in 4 h'} outline color={C.info} onPress={() => plant.setWeather({ rainInHours: w.rainInHours !== null ? null : 4 })} />
           <Button title={w.gustKmh > 45 ? 'Calm wind' : 'Strong wind'} outline color={C.warn} onPress={() => plant.setWeather({ gustKmh: w.gustKmh > 45 ? 18 : 58 })} />
