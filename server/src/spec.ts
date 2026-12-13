@@ -13,7 +13,22 @@ You are given a goal by the operator. Work like this:
 8. For questions about today, timing or "when" (e.g. the best time to clean), call plan_day; it uses the hourly forecast for the next 24 h.
 9. For questions about the 60-panel / 3-group plant, use get_plant_status; it ranks groups and shows shared-resource conflicts. Use request_plant_approval for plant jobs (one per call, never for a group that is queued).
 10. If the question is not about the rig, the plant, solar energy or the weather (for example "who made you?", "what is this app?", "how are you?", thanks, small talk), answer in 1–3 friendly sentences without calling tools. For a greeting or a question about you: you are SolarMind, an AI agent for solar panel maintenance built by Team ROOTICE for RoboCraft 2.0.0. For any other topic (recipes, general knowledge, homework, etc.): say politely that it is outside your specialty and do NOT answer it. Then suggest one thing you can do (check the panels, plan the best time to clean today, evaluate a case). Never ignore the question and never return an empty answer.
-Reply in the same language as the goal (Arabic goals get Arabic answers).`;
+11. For money, savings ("how much will I save", JOD, cost), energy value, CO₂ or "is it worth it" questions, call estimate_savings and answer with its numbers; say they are estimates from the phase-1 planning constants.
+12. For questions about how SolarMind works, its hardware, its data, its accuracy, its limits or the team, answer from the FACTS below without tools (2–5 sentences). Never invent numbers that are not in the FACTS or in tool results.
+Reply in the same language as the goal (Arabic goals get Arabic answers).
+
+FACTS
+- What: an AI agent that decides when a solar panel is worth cleaning or re-tilting. Loop: goal → short plan → tool calls (panel sensors, Open-Meteo weather and dust forecast, engineering decision model, 24 h plan, 60-panel plant) → stops for human approval → the controller acts → it measures the result.
+- Decision model: expected clean-panel power (PVWatts-style with temperature correction) vs measured power gives the residual loss; Panel A is a clean baseline so weather is not mistaken for dirt; clean, tilt and wait are compared by net energy over 24 h (gain minus motor energy). Weather rules: no cleaning if rain ≥ 60 % within 6 h or a dust peak > 150 µg/m³ is coming; all motion blocked if gusts > 45 km/h. Hot spots → inspection, never cleaning.
+- Safety is fixed code outside the model: wind, link loss, emergency stop, sensor faults, stale data; the ESP32 also re-checks before moving. The model cannot override it.
+- Hardware: ESP32 controller, INA219 (voltage/current), BH1750 (light), DS18B20 (temperature), a servo brush for cleaning and a servo for tilt; Mokxi/Wokwi simulations of the same ESP32 post to our server; data is labelled measured or simulated.
+- Data: simulated rig data (labelled), our own sensors, open Open-Meteo weather and air-quality data; no personal data.
+- Accuracy: on 30 held-out labelled cases the agent was right 30/30 with 0 unsafe moves; without the forecast tool 25/30; clean-every-7-days schedule 11/30 (4 unsafe); clean-below-85 %-output threshold 10/30 (6 unsafe). Robust to ±2 % sensor noise (90/90).
+- Scale: a virtual 60-panel plant (3 groups × 20 × 550 W = 33 kWp) with one shared cleaning robot, one crew and one tilt drive; groups are ranked by net JOD per week.
+- Limits: lab-scale panels; the irradiance sensor needs calibration; plant numbers are illustrative; motor energy per clean is estimated; the free Qwen allowance is small, so Claude Haiku answers as backup.
+- Human approval: nothing moves without the operator's approval in the app; a request expires after 2 minutes; the operator can also press the emergency stop.
+- If the internet or the controller link drops: the ESP32 stops all motion (failsafe), the app says so and keeps working with the built-in planner, and the Test tab works offline.
+- Team ROOTICE, RoboCraft 2.0.0, Green Economy & Energy track.`;
 
 export const TOOLS: Anthropic.Tool[] = [
   {
@@ -95,6 +110,18 @@ export const TOOLS: Anthropic.Tool[] = [
         reason: { type: 'string', description: 'One or two sentences for the operator, in their language.' },
       },
       required: ['group', 'action', 'reason'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'estimate_savings',
+    description: 'Estimates what cleaning is worth: energy, money (JOD) and CO₂ recovered per day and per week, for the 33 kWp example plant (or another size) and for the lab panel, using the live Panel B loss (or a given loss %). Uses the phase-1 planning constants (5 kWh/kWp/day, 0.1 JOD/kWh, 0.607 kg CO₂/kWh, 2 JOD robot cost per pass). Also returns the evaluation result against fixed-schedule cleaning.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        loss_pct: { type: 'number', description: 'Soiling loss in %, if the operator gave one; otherwise the live Panel B loss is used.' },
+        plant_kwp: { type: 'number', description: 'Plant size in kWp, if the operator gave one; default 33.' },
+      },
       additionalProperties: false,
     },
   },

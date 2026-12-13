@@ -129,6 +129,8 @@ async function runTool(name: string, input: any): Promise<{ text: string; isErro
     }
     case 'get_plant_status':
       return { text: JSON.stringify(plant.snapshot()) };
+    case 'estimate_savings':
+      return { text: JSON.stringify(savings(input)) };
     case 'request_plant_approval': {
       const g = input?.group, a = input?.action;
       if (!['G1', 'G2', 'G3'].includes(g) || !['clean', 'tilt', 'inspect'].includes(a)) return { text: 'group must be G1–G3 and action clean, tilt or inspect', isError: true };
@@ -151,7 +153,32 @@ const TOOL_LABEL: Record<string, string> = {
   get_plant_status: '60-panel plant status',
   request_plant_approval: 'Ask operator to approve a plant job',
   plan_day: '24 h plan from the hourly forecast',
+  estimate_savings: 'Savings estimate (energy, JOD, CO₂)',
 };
+
+/** What cleaning is worth, from the live Panel B loss (or a given %) and the phase-1 planning constants. */
+export function savings(input: { loss_pct?: number; plant_kwp?: number } = {}) {
+  const st = engine.state;
+  const b = st.analysis.B;
+  const live = engine.rAvgPublic('B') ?? b?.residualLoss ?? null;
+  const given = typeof input?.loss_pct === 'number' && input.loss_pct >= 0 && input.loss_pct <= 100 ? input.loss_pct : null;
+  const lossPct = given ?? (live !== null && live > 0.005 ? live * 100 : null);
+  const usedPct = lossPct ?? 10;
+  const kWp = typeof input?.plant_kwp === 'number' && input.plant_kwp > 0 && input.plant_kwp < 1e5 ? input.plant_kwp : PANEL.plantKWp;
+  const recover = Math.max(0, usedPct - 2) / 100; // minus the 2 % model error, as the decision model does
+  const dailyKWh = kWp * PANEL.dailyYieldKWhPerKWp;
+  const kWhDay = dailyKWh * recover;
+  const week = kWhDay * 7 * 0.8; // panels re-soil during the week
+  const robotJod = 2 * (kWp / 11); // 2 JOD per 11 kWp group pass
+  return {
+    basis: given !== null ? 'loss given by the operator' : lossPct !== null ? `live Panel B loss (${b?.lossCause ?? 'unknown cause'})` : 'no measurable loss right now (night, clouds or a clean panel): example with 10 % loss',
+    lossPct: round(usedPct, 1),
+    plant: { kWp, recoveredKWhPerDay: round(kWhDay, 1), jodPerDay: round(kWhDay * PANEL.energyValueJod, 2), co2KgPerDay: round(kWhDay * PANEL.co2KgPerKWh, 1), recoveredKWhPerWeek: round(week, 0), jodPerWeek: round(week * PANEL.energyValueJod, 1), robotCostJodPerPass: round(robotJod, 1), netJodPerWeekAfterOneClean: round(week * PANEL.energyValueJod - robotJod, 1) },
+    labPanelB: { ratedW: PANEL.ratedW, recoveredWhPerDay: round(PANEL.ratedW * PANEL.dailyYieldKWhPerKWp * recover, 2), motorWhPerClean: PANEL.cleanEnergyWh },
+    vsScheduleCleaning: 'In our 30-case test the agent chose right 30/30 with 0 unsafe moves; cleaning every 7 days was right 11/30 (4 unsafe). Smart timing avoids cleans before rain or a dust storm and cleans as soon as dirt costs more than the clean.',
+    constants: '5 kWh/kWp/day, 0.1 JOD/kWh, 0.607 kg CO₂/kWh (phase-1 planning assumptions; estimates, not measurements)',
+  };
+}
 
 class Planner {
   private listeners = new Set<() => void>();
@@ -281,6 +308,36 @@ class Planner {
       this.step('answer', aboutAnswer(ar, SMALLTALK_RE.test(goal)));
       return;
     }
+    const canned = ctx.caseInput ? null : cannedAnswer(goal, ar);
+    if (canned) {
+      this.step('answer', canned);
+      return;
+    }
+    if (!ctx.caseInput && SAVINGS_RE.test(goal)) {
+      this.step('plan', ar ? '1. حساب قيمة التنظيف من خسارة لوح B الحالية\n2. تحويلها لطاقة ودنانير وCO₂ للمحطة' : '1. Value of cleaning from the live Panel B loss\n2. Convert to energy, JOD and CO₂ for the plant');
+      const kwp = goal.match(/(\d+(?:\.\d+)?)\s*(?:kwp|kw|كيلو ?واط)/i);
+      const pct = goal.match(/(\d+(?:\.\d+)?)\s*%/);
+      let r = await runTool('estimate_savings', { ...(kwp ? { plant_kwp: +kwp[1] } : {}), ...(pct ? { loss_pct: +pct[1] } : {}) });
+      this.step('tool', TOOL_LABEL.estimate_savings, r.text);
+      let v = JSON.parse(r.text);
+      let example = false;
+      if (!pct && v.lossPct < 5) {
+        example = true;
+        // a nearly clean panel: say so, then show what a typical dusty week (15 %) is worth
+        this.step('update', ar ? `لوح B شبه نظيف هلّق (خسارة ${v.lossPct}%)، فالتنظيف هلّق ما بيستاهل. هاي قيمة التنظيف لما الغبار يوصل 15%:` : `Panel B is nearly clean now (${v.lossPct}% loss), so cleaning now is not worth it. Here is what cleaning is worth at a typical 15% dust loss:`);
+        r = await runTool('estimate_savings', { ...(kwp ? { plant_kwp: +kwp[1] } : {}), loss_pct: 15 });
+        this.step('tool', TOOL_LABEL.estimate_savings, r.text);
+        v = JSON.parse(r.text);
+      }
+      this.step('answer', ar
+        ? `بخسارة ${v.lossPct}% (${example ? 'مثال لأسبوع مغبّر' : v.basis === 'loss given by the operator' ? 'اللي حكيتها' : v.basis.startsWith('live') ? 'الحالية على لوح B' : 'مثال'})، تنظيف محطة ${v.plant.kWp} kWp بيرجّع حوالي ${v.plant.recoveredKWhPerDay} kWh باليوم، يعني ${v.plant.jodPerDay} دينار و${v.plant.co2KgPerDay} كغ CO₂ باليوم، وحوالي ${v.plant.jodPerWeek} دينار بالأسبوع (صافي ${v.plant.netJodPerWeekAfterOneClean} بعد كلفة الروبوت). والأهم إنه بننظف بالوقت الصح بس: باختبار الـ30 حالة الوكيل صح 30/30، والتنظيف كل 7 أيام صح 11/30. هذه تقديرات من افتراضات المرحلة الأولى.`
+        : `At ${v.lossPct}% loss (${example ? 'example: a dusty week' : v.basis}), cleaning a ${v.plant.kWp} kWp plant recovers about ${v.plant.recoveredKWhPerDay} kWh/day: ${v.plant.jodPerDay} JOD and ${v.plant.co2KgPerDay} kg CO₂ per day, about ${v.plant.jodPerWeek} JOD per week (net ${v.plant.netJodPerWeekAfterOneClean} after the robot cost). It also cleans only at the right time: in our 30-case test the agent was right 30/30, cleaning every 7 days 11/30. Estimates from the phase-1 constants.`);
+      return;
+    }
+    if (!ctx.caseInput) {
+      const parsed = parseCase(goal);
+      if (parsed) ctx = { ...ctx, caseInput: { ...DEFAULT_CASE, ...parsed } };
+    }
     if (!ctx.caseInput && !ON_TOPIC_RE.test(goal)) {
       this.step('answer', ar
         ? 'هذا السؤال برّا اختصاصي 🙂 أنا SolarMind، متخصص بصيانة ألواح الطاقة الشمسية: بفحص الألواح، بقرّر إذا التنظيف أو تعديل الزاوية مفيد، وبخطط لأحسن وقت حسب الطقس. جرّب تسألني: "هل لوح B بحاجة تنظيف اليوم؟"'
@@ -321,6 +378,7 @@ class Planner {
     }
     if (tools.includes('plan_day') && engine.state.dayPlan && Date.now() - engine.state.dayPlan.made < 60_000)
       this.step('answer', (ar ? 'خطة الـ 24 ساعة: ' : '24 h plan: ') + engine.state.dayPlan.summary);
+    this.step('answer', answerFor(goal, ar));
     const p = engine.planNow();
     if (p && (p.action === 'clean' || p.action === 'tilt' || p.action === 'inspect')) {
       const r = await runTool('request_operator_approval', { action: p.action, target_tilt: p.targetTilt, reason: p.reason });
@@ -339,6 +397,99 @@ class Planner {
     this.unsub?.();
     this.set({ steps: [], goal: undefined, waitingOn: undefined });
   }
+}
+
+const CAUSE_AR: Record<string, string> = { none: 'ما في سبب واضح', soiling: 'غبار وأوساخ على اللوح', clouds: 'غيوم (إضاءة قليلة)', hotspot: 'نقطة ساخنة بخلية', temperature: 'حرارة اللوح العالية', tilt: 'الزاوية', sensor_fault: 'عطل بحساس', uncertain: 'سبب غير واضح بعد' };
+
+function weatherLine(ar: boolean) {
+  const w = engine.state.weather;
+  if (!w) return ar ? 'الطقس غير متوفر هلّق' : 'weather unavailable right now';
+  const n = w.now, f = w.next12h;
+  if (!ar) return weatherSummary(w);
+  return `${n.tempC.toFixed(0)}°، غيوم ${n.cloudPct.toFixed(0)}%، رياح ${n.windKmh.toFixed(0)} كم/س (هبّات ${n.gustKmh.toFixed(0)})، احتمال مطر خلال 12 ساعة لحد ${f.maxRainProbPct.toFixed(0)}%${f.rainHoursAhead !== null ? ` (غالباً بعد ~${f.rainHoursAhead} ساعة)` : ''}${n.dustUgm3 !== null ? `، غبار بالجو ${n.dustUgm3.toFixed(0)} µg/m³ وذروة ${f.maxDustUgm3?.toFixed(0)} بعد ~${f.dustPeakHoursAhead} ساعة` : ''}`;
+}
+
+/** The built-in planner's answer to what was actually asked (why lower / weather / safety / general). */
+function answerFor(goal: string, ar: boolean): string {
+  const st = engine.state, A = st.analysis.A, B = st.analysis.B, tB = st.telemetry.B;
+  const r = engine.rAvgPublic('B') ?? B?.residualLoss ?? null;
+  const loss = r === null ? null : +(r * 100).toFixed(1);
+  const tiltOff = tB ? Math.abs(tB.tilt - OPTIMAL_TILT) : 0;
+  if (/(why|less|lower|produc|ليش|ليه|لماذا|أقل|اقل|بينتج|ينتج|إنتاج|انتاج|ضعيف)/i.test(goal) && A && B) {
+    const pa = A.powerMeasured.toFixed(2), pb = B.powerMeasured.toFixed(2), pe = B.powerExpected.toFixed(2);
+    if (ar) {
+      const why: string[] = [];
+      why.push(loss === null ? 'الإضاءة قليلة هلّق، فما بنحكم على الخسارة' : `خسارة B عن اللوح النظيف ${loss}%، والسبب المرجّح: ${CAUSE_AR[B.lossCause] ?? B.lossCause}`);
+      if (tB && tiltOff > 6) why.push(`زاوية B ${tB.tilt.toFixed(0)}° وأفضل زاوية ${OPTIMAL_TILT}° (فرق ${tiltOff.toFixed(0)}°)`);
+      if (B.hotspotDelta && B.hotspotDelta > 10) why.push(`في نقطة ساخنة أعلى من باقي اللوح بـ${B.hotspotDelta.toFixed(0)}°`);
+      if (tB?.dust !== undefined && tB.dust !== null) why.push(`الغبار بالجو ${Number(tB.dust).toFixed(0)} µg/m³`);
+      return `لوح A بينتج ${pa} واط، ولوح B ${pb} واط (المتوقع لو نظيف ${pe} واط). الأسباب: ${why.join('؛ ')}.`;
+    }
+    return `Panel A makes ${pa} W and Panel B ${pb} W (clean-panel expectation ${pe} W). ${B.notes.join(' ')}`;
+  }
+  if (/(weather|forecast|rain|wind|طقس|الجو|مطر|رياح|ريح|غبار جاي|عاصفة)/i.test(goal)) return (ar ? 'الطقس: ' : 'Weather: ') + weatherLine(ar) + '.';
+  if (/(safe|danger|آمن|امان|أمان|خطر)/i.test(goal)) {
+    const p = engine.planNow();
+    const reasons = p?.safety && !p.safety.ok ? p.safety.reasons : [];
+    if (reasons.length) return ar ? `مش آمن هلّق: ${reasons.join('، ')}. الحركة موقوفة لحد ما يزول السبب.` : `Not safe right now: ${reasons.join(', ')}. Motion stays blocked until it clears.`;
+    const g = st.weather?.now.gustKmh;
+    const gAr = g === undefined ? 'توقعات الريح مش متوفرة هلّق' : `الهبّات ${g.toFixed(0)} كم/س (الحد 45)`;
+    const gEn = g === undefined ? 'wind forecast unavailable right now' : `gusts ${g.toFixed(0)} km/h (limit 45)`;
+    return ar ? `ما في مانع أمان هلّق: ${gAr}، والاتصال بالمتحكم شغّال، وزر الطوارئ مش مضغوط. بس أي حركة لسا بدها موافقتك.` : `No safety block right now: ${gEn}, controller online, no emergency stop. Any move still needs your approval.`;
+  }
+  return ar ? `الملخص: خسارة لوح B ${loss === null ? 'غير محسوبة (إضاءة قليلة)' : `${loss}%`}، السبب المرجّح: ${CAUSE_AR[B?.lossCause ?? 'none']}. الطقس: ${weatherLine(true)}.` : `Summary: Panel B loss ${loss === null ? 'not judged (low light)' : `${loss}%`}, likely cause: ${B?.lossCause ?? 'none'}. Weather: ${weatherLine(false)}.`;
+}
+
+/** Pulls a hypothetical case out of a typed question ("dust 20%, rain in 3 hours", "gusts 55 km/h", "tilt 9°"). */
+export function parseCase(goal: string): Partial<CaseInput> | null {
+  let g = goal.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  const out: Partial<CaseInput> = {};
+  const num = (re: RegExp) => { const m = g.match(re); return m ? +m[m.length - 1] : null; };
+  const hot = g.match(/(ساخن|سخونة|hot ?spot)[^0-9+]{0,25}\+?(\d+(?:\.\d+)?)/i);
+  if (hot) { out.hotspotDeltaC = +hot[2]; g = g.replace(hot[0], ' '); }
+  const dirt = num(/(?:غبار|تراب|وسخ|أوساخ|dirt|dust|soil\w*)[^0-9%]{0,25}(\d+(?:\.\d+)?)\s*%/i) ?? num(/(\d+(?:\.\d+)?)\s*%\s*(?:غبار|تراب|وسخ|dirt|dust|soil)/i);
+  if (dirt !== null) { out.soilingB = dirt; if (dirt >= 8) out.dust = 120; } // dirt on the panel means dusty air too, so the model reads it as soiling
+  const rainH = num(/(?:مطر|شتا|rain)[^0-9]{0,30}(\d+(?:\.\d+)?)\s*(?:ساع|hour|hr|h\b)/i);
+  if (rainH !== null) { out.rainInHours = rainH; out.rainProbPct = num(/(?:مطر|rain)[^0-9]{0,20}(\d+)\s*%/i) ?? 80; }
+  else { const rp = num(/(?:مطر|rain)[^0-9]{0,20}(\d+)\s*%/i); if (rp !== null) { out.rainProbPct = rp; if (rp >= 60) out.rainInHours = 3; } }
+  const gust = num(/(\d+(?:\.\d+)?)\s*(?:km\/h|kmh|كم)/i);
+  if (gust !== null) out.gustKmh = gust;
+  const tilt = num(/(?:tilt|زاوية|ميل|ميلان|panel at|اللوح على)[^0-9]{0,20}(\d+(?:\.\d+)?)\s*(?:°|درج|deg)?/i) ?? num(/(\d+(?:\.\d+)?)\s*(?:°|degrees?\b)/i);
+  if (tilt !== null && tilt <= 90) out.tiltB = tilt;
+  const irr = num(/(\d+(?:\.\d+)?)\s*(?:w\/m|واط\/م|w\/m²)/i) ?? num(/(?:إشعاع|اشعاع|irradiance|الإضاءة|light)[^0-9]{0,12}(\d+(?:\.\d+)?)/i);
+  if (irr !== null) out.irradiance = irr;
+  const peak = g.match(/(?:عاصفة|ذروة|dust (?:peak|storm))[^0-9]{0,20}(\d+)(?:[^0-9]{1,25}(\d+)\s*(?:ساع|hour|h\b))?/i);
+  if (peak) { out.dustPeak = +peak[1] > 100 ? +peak[1] : 300; out.dustPeakInHours = peak[2] ? +peak[2] : 4; }
+  return Object.keys(out).length ? out : null;
+}
+
+const SAVINGS_RE = /(save|saving|money|cost|worth|jod|dinar|profit|co2|co₂|carbon|وفر|اوفر|أوفر|توفير|بوفر|بتوفر|فلوس|مصاري|دينار|دنانير|كلفة|تكلفة|ربح|يستاهل|بيستاهل|كربون|انبعاث)/i;
+
+/** Fixed answers for common questions about the system itself (built-in planner, no AI needed). */
+function cannedAnswer(goal: string, ar: boolean): string | null {
+  const g = goal.toLowerCase();
+  if (/(how (does|do) (it|you|solarmind) work|how it works|what can you do|كيف (بتشتغل|بيشتغل|يشتغل|تشتغل|بتعمل|يعمل)|شو بتقدر تعمل|شو وظيفتك|شو بتعمل انت|شو بتعمل إنت)/i.test(g))
+    return ar ? 'بشتغل على 4 مراحل: باخذ هدفك، بكتب خطة قصيرة، بستدعي أدوات حقيقية (حساسات الألواح، توقعات الطقس والغبار من Open-Meteo، نموذج القرار الهندسي، خطة الـ24 ساعة، والمحطة الافتراضية 60 لوح)، وبعدين بوقف وبطلب موافقتك قبل أي حركة. بعد ما المتحكم ينفّذ، بقيس النتيجة. الأمان (الريح، انقطاع الاتصال، زر الطوارئ، أعطال الحساسات) مكتوب ككود ثابت، والنموذج ما بيقدر يتجاوزه.'
+      : 'I work in 4 stages: take your goal, write a short plan, call real tools (panel sensors, the Open-Meteo weather and dust forecast, the engineering decision model, a 24 h plan, the 60-panel plant), then stop and ask for your approval before anything moves. After the controller acts, I measure the result. Safety (wind, link loss, emergency stop, sensor faults) is fixed code that the model cannot override.';
+  if (/(hardware|esp32|mokxi|wokwi|servo|ina219|bh1750|ds18b20|هاردوير|هارد وير|موكسي|سيرفو|القطع|شو الحساسات|which sensors|what sensors)/i.test(g))
+    return ar ? 'الهاردوير: متحكم ESP32، وحساس INA219 للجهد والتيار، وBH1750 للإضاءة، وDS18B20 للحرارة، وسيرفو بفرشاة للتنظيف وسيرفو للزاوية. نسخ Mokxi وWokwi بتحاكي نفس الـESP32 وبتبعت لسيرفرنا، وكل قراءة مكتوب عليها إذا مقاسة أو محاكاة. الـESP32 كمان بيرجع يفحص الأمان قبل أي حركة.'
+      : 'Hardware: an ESP32 controller, an INA219 (voltage/current), a BH1750 (light), a DS18B20 (temperature), a servo brush for cleaning and a servo for tilt. Mokxi and Wokwi simulate the same ESP32 and post to our server; every reading is labelled measured or simulated. The ESP32 re-checks safety before any move.';
+  if (/(accura|how good|evaluation|baseline|test cases|دقة|دقيق|قديش صح|نسبة النجاح|التقييم|الاختبار|30 حالة)/i.test(g))
+    return ar ? 'جرّبناه على 30 حالة مُعلَّمة مسبقاً: الوكيل صح 30/30 بدون ولا حركة خطرة. نفس الوكيل بدون أداة الطقس صح 25/30، والتنظيف كل 7 أيام صح 11/30 (4 حركات خطرة)، والتنظيف لما الإنتاج ينزل تحت 85% صح 10/30 (6 خطرة). ومع ضجيج ±2% بالحساسات ضل 90/90. بتقدر تجرّبه بنفسك من تبويب Test.'
+      : 'We tested it on 30 pre-labelled cases: the agent was right 30/30 with 0 unsafe moves. The same agent without the weather tool scored 25/30, cleaning every 7 days 11/30 (4 unsafe), and cleaning below 85 % output 10/30 (6 unsafe). With ±2 % sensor noise it stayed 90/90. Try it yourself in the Test tab.';
+  if (/(data source|what data|personal data|where.*data|مصدر البيانات|البيانات من وين|بيانات شخصية|شو البيانات)/i.test(g))
+    return ar ? 'البيانات: قراءات المحاكاة (مكتوب عليها simulated)، وقراءات حساساتنا على الألواح، وبيانات مفتوحة من Open-Meteo للطقس والغبار. ما في أي بيانات شخصية.'
+      : 'Data: simulated rig readings (labelled simulated), our own panel sensors, and open Open-Meteo weather and air-quality data. No personal data.';
+  if (/(internet|offline|connection|wifi|wi-fi|link (drops|lost|goes)|النت\b|الانترنت|الإنترنت|الاتصال|الشبكة|الواي فاي|الوايفاي)/i.test(g))
+    return ar ? 'إذا النت أو الاتصال بالمتحكم انقطع: الـESP32 بيوقف أي حركة لحاله (failsafe)، والتطبيق بيوضح الحالة وبيكمّل بالوكيل الداخلي بنفس الأدوات، وتبويب Test بيشتغل بدون إنترنت.'
+      : 'If the internet or the controller link drops, the ESP32 stops all motion by itself (failsafe), the app shows it and keeps working with the built-in planner, and the Test tab works offline.';
+  if (/(by itself|on its own|without (my |human )?approval|automatic(ally)?|approval|لحاله|لوحده|بدون موافقة|بدون إذن|موافقة|الموافقة|أوتوماتيك|اوتوماتيك)/i.test(g))
+    return ar ? 'لا، ما في ولا حركة بدون موافقتك. الوكيل بيقترح وبيطلب موافقة بالتطبيق، والطلب بينتهي بعد دقيقتين إذا ما وافقت. وفي زر طوارئ بيوقف كل إشي، والـESP32 بيرجع يفحص الأمان قبل ما يتحرك.'
+      : 'No. Nothing moves without your approval: the agent proposes and asks in the app, the request expires after 2 minutes, there is an emergency stop, and the ESP32 re-checks safety before moving.';
+  if (/(limitation|weakness|drawback|حدود|عيوب|نقاط ضعف|سلبيات)/i.test(g))
+    return ar ? 'الحدود: الألواح بحجم مختبر، وحساس الإضاءة بده معايرة، وأرقام المحطة (60 لوح) توضيحية، وطاقة موتور التنظيف تقديرية. وحد Qwen المجاني صغير، فـClaude Haiku بيجاوب كاحتياطي.'
+      : 'Limits: lab-scale panels, the light sensor needs calibration, the 60-panel plant numbers are illustrative, and the cleaning motor energy is estimated. The free Qwen allowance is small, so Claude Haiku answers as backup.';
+  return null;
 }
 
 /** Goals the built-in planner can work on; anything else gets a polite "outside my specialty". */
