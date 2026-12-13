@@ -8,7 +8,7 @@
 |---|---|---|
 | App | Expo / React Native (Android, iPhone, web) | Agent loop, tools, decisions, approvals, audit log |
 | Planner | Qwen 3 (`@cf/qwen/qwen3.8-27b`) on Cloudflare Workers AI, behind our Worker | Turns a goal into steps and tool calls |
-| Weather tool | Open-Meteo forecast + air-quality APIs | Rain, wind, irradiance, surface dust for the site |
+| Weather tool | Open-Meteo forecast + air-quality APIs; NASA POWER 2025 hourly record (yield check) | Rain, wind, irradiance, surface dust for the site; NASA POWER gives 4.88 kWh/kWp/day vs the 5 assumed |
 | Controller link | MQTT over TLS (HiveMQ Cloud) | Telemetry up, approved commands down |
 | Rig | ESP32, 2 × 6 V panels, INA219 × 2, BH1750, DS18B20, 2 servos, e-stop | Panel A baseline; Panel B brush + tilt |
 
@@ -51,11 +51,11 @@ A background rule loop (every 2 s) runs the same model and safety checks, so the
 
 - **30 held-out cases** (`src/eval/cases.ts`, results in `docs/EVAL.md`): soiling, clouds, rain coming, dust peak, tilt, hot spot, sensor fault, link loss, high wind, unexplained loss, heat, normal. Labels were written from fixed engineering rules before running the agent. Result: decision model 30/30, the AI planner end-to-end (cases typed in words, `docs/EVAL-LLM.md`) 30/30 with 0 unsafe moves (28/30 before prompt rule 13; this run was answered by the Claude Haiku backup, as Qwen's free daily limit had run out), the same model without the forecast 25/30, fixed weekly schedule 11/30, simple threshold 10/30; 0 unsafe moves for the agent in the 6 safety cases (schedule 4, threshold 6). With ±2 % random sensor error, 3 trials per case, the model stays at 88–90/90 (only the borderline 10 %-dirt case can flip).
 - **Judge input:** the Test tab turns any typed situation into sensor readings with the rig's physics and runs the real `analyse()`/`plan()`; nothing is pre-stored.
-- **60-panel plant** (`src/plant.ts`): 3 groups × 20 × 550 W = 33 kWp, one cleaning robot, one crew, one tilt drive. Each group's options are valued in JOD over a week (0.10 JOD/kWh, 2 JOD water and wear per robot pass); hot spots go first, then money. Groups that lose a resource conflict are queued, each job needs approval, and the plant is re-evaluated after every job. Weather rules (rain, dust peak, wind) apply to all groups. All plant data is simulated.
+- **60-panel plant** (`src/plant.ts`): 3 groups × 20 × 550 W = 33 kWp, one cleaning robot, one crew, one tilt drive. Each group's options are valued in JOD over a week (0.10 JOD/kWh, 2 JOD water and wear per robot pass); hot spots go first, then money. Groups that lose a resource conflict are queued, each job needs approval (the AI agent explains the order and asks), and the plant is re-evaluated after every job. Weather rules (rain, dust peak, wind) apply to all groups. All plant data is simulated.
 
 ## 6. Running it
 
-- **Judges:** one Cloudflare Worker link serves the web app and the planner; it runs the full agent with simulated panel data (labelled) and the real Open-Meteo tool and the Qwen 3 planner; demo scenarios inject dust, clouds, hot spots, faults and link loss.
+- **Judges:** one Cloudflare Worker link serves the web app and the planner; it runs the full agent with simulated panel data (labelled) and the real Open-Meteo tool; the judge link runs the Qwen 3 planner (the open link and Qwen's daily limit use the Claude Haiku backup); demo scenarios inject dust, clouds, hot spots, faults and link loss.
 - **Rig:** the same app in "Real hardware" mode; the Hardware tab shows a bring-up checklist, raw MQTT messages, calibration and motion tests.
 
 ## 7. Limits
