@@ -8,7 +8,7 @@
 |---|---|---|
 | App | Expo / React Native (Android, iPhone, web) | Agent loop, tools, decisions, approvals, audit log |
 | Planner | Qwen 3 (`@cf/qwen/qwen3.8-27b`) on Cloudflare Workers AI, behind our Worker | Turns a goal into steps and tool calls |
-| Weather tools | Open-Meteo forecast + air-quality APIs (next 24 h); NASA POWER daily history (last 30 days) and 2025 hourly record (yield check) | Rain, wind, irradiance, surface dust for the site; NASA POWER gives 4.88 kWh/kWp/day vs the 5 assumed |
+| Weather tools | Open-Meteo forecast + air-quality APIs (next 24 h); NASA POWER daily history (rain last 35 days; sun same season last year) and 2025 hourly record (yield check) | Rain, wind, irradiance, surface dust for the site; NASA POWER gives 4.88 kWh/kWp/day vs the 5 assumed |
 | Controller link | MQTT over TLS (HiveMQ Cloud) | Telemetry up, approved commands down |
 | Rig | ESP32, 2 × 6 V panels, INA219 × 2, BH1750, DS18B20, 2 servos, e-stop | Panel A baseline; Panel B brush + tilt |
 
@@ -19,7 +19,7 @@
 3. **Tools** (all return live data, none return fixed answers):
    - `get_panel_readings`: voltage, current, power, expected clean power, residual loss, temperatures, dust, tilt, diagnosis.
    - `get_weather_forecast`: Open-Meteo, fetched on each call.
-   - `get_site_climate`: NASA POWER daily history (last ~30 days), fetched on each call: sun, implied yield, rain days, days since the last washing rain.
+   - `get_site_climate`: NASA POWER daily history, fetched on each call: rain over the last 35 days, sun and implied yield for the same season last year (NASA publishes sun weeks late), rain days, days since the last washing rain.
    - `compare_actions`: the engineering model below.
    - `get_controller_status`: link, data age, actuator state, e-stop, safety blocks.
    - `request_operator_approval`: queues one action; **the run pauses here**.

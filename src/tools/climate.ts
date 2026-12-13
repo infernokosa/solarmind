@@ -1,6 +1,7 @@
 /**
  * Real external tool #2: NASA POWER (https://power.larc.nasa.gov), open data, no key.
- * Daily history for the site over the last ~30 days: sun energy, rain, heat and wind.
+ * Daily history for the site: rain, heat and wind over the last ~35 days, and the sun energy for
+ * the same season last year (NASA publishes daily sun weeks late).
  * The agent uses it to judge how dust has built up (days since the last real rain), to check the
  * yield behind the savings numbers, and to explain a weak day. Fetched live on each call, through
  * our server when there is one (it caches for 6 h), otherwise straight from NASA.
@@ -12,7 +13,8 @@ export interface ClimateReport {
   from: string;
   to: string;
   days: number;
-  meanSunKWhm2Day: number | null; // mean of the latest 30 days that have sun data
+  meanSunKWhm2Day: number | null; // mean daily sun over sunFrom–sunTo (see sunBasis)
+  sunBasis: 'same-season-last-year' | 'latest-published' | 'none';
   sunFrom: string;
   sunTo: string;
   yieldKWhPerKWpDay: number | null; // rough: sun × 1.10 (28° tilt) × 0.80 performance ratio
@@ -43,10 +45,16 @@ export function summariseClimate(j: any, lat: number, lon: number, assumed = 5):
   const fmt = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
   const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
   const r2 = (x: number | null, d = 2) => (x === null ? null : Math.round(x * 10 ** d) / 10 ** d);
-  // rain, heat and wind: the last 35 days; sun: the latest 30 days NASA has published
+  // rain, heat and wind: the last 35 days. Sun: NASA publishes daily sun weeks late, so the recent
+  // days are missing. We use the same 30 days of the year one year ago (same season, so the right
+  // sun angle and day length); if those are missing too, the latest 30 days NASA has published.
   const cutoff = ymdStr(new Date(Date.now() - 35 * 86_400_000));
   const days = all.filter((d) => d >= cutoff && (ok(rain[d]) || ok(tmax[d])));
-  const sunDays = all.filter((d) => ok(sun[d])).slice(-30);
+  const lyFrom = ymdStr(new Date(Date.now() - (365 + 15) * 86_400_000));
+  const lyTo = ymdStr(new Date(Date.now() - (365 - 15) * 86_400_000));
+  const lastYear = all.filter((d) => d >= lyFrom && d < lyTo && ok(sun[d]));
+  const sunBasis: ClimateReport['sunBasis'] = lastYear.length >= 20 ? 'same-season-last-year' : all.some((d) => ok(sun[d])) ? 'latest-published' : 'none';
+  const sunDays = sunBasis === 'same-season-last-year' ? lastYear : all.filter((d) => ok(sun[d])).slice(-30);
   const meanSun = mean(sunDays.map((d) => sun[d]));
   const wet = days.filter((d) => ok(rain[d]) && rain[d] >= 1);
   const last = wet[wet.length - 1];
@@ -61,6 +69,7 @@ export function summariseClimate(j: any, lat: number, lon: number, assumed = 5):
     to: days.length ? fmt(days[days.length - 1]) : '',
     days: days.length,
     meanSunKWhm2Day: r2(meanSun),
+    sunBasis,
     sunFrom: sunDays.length ? fmt(sunDays[0]) : '',
     sunTo: sunDays.length ? fmt(sunDays[sunDays.length - 1]) : '',
     yieldKWhPerKWpDay: r2(meanSun === null ? null : meanSun * 1.1 * 0.8),

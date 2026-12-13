@@ -44,7 +44,7 @@ const climateLine = (ar: boolean) => {
   const c = lastClimate;
   if (!c || !c.days) return '';
   const rain = c.daysSinceRain === null ? (ar ? 'ما نزل مطر يغسل الألواح آخر شهر' : 'no washing rain in the last month') : ar ? `آخر مطر غسل الألواح قبل ${c.daysSinceRain} يوم` : `the last washing rain was ${c.daysSinceRain} days ago`;
-  const sunTxt = c.meanSunKWhm2Day === null ? '' : ar ? `، ومعدل الشمس ${c.meanSunKWhm2Day} kWh/m² باليوم` : `; mean sun ${c.meanSunKWhm2Day} kWh/m² a day`;
+  const sunTxt = c.meanSunKWhm2Day === null ? '' : ar ? `، ومعدل الشمس ${c.meanSunKWhm2Day} kWh/m² باليوم (${c.sunBasis === 'same-season-last-year' ? 'نفس الموسم من السنة الماضية' : `${c.sunFrom} إلى ${c.sunTo}`})` : `; mean sun ${c.meanSunKWhm2Day} kWh/m² a day (${c.sunBasis === 'same-season-last-year' ? 'same season last year' : `${c.sunFrom} to ${c.sunTo}`})`;
   return ar ? ` حسب NASA POWER: ${rain}${sunTxt}.` : ` NASA POWER: ${rain}${sunTxt}.`;
 };
 
@@ -81,8 +81,8 @@ async function runTool(name: string, input: any): Promise<{ text: string; isErro
         const { lat, lon } = st.settings.site;
         const c = await fetchClimate(lat, lon, engine.serverUrl() || undefined);
         lastClimate = c;
-        engine.addLog('tool', `NASA POWER: ${c.days} days, sun ${c.meanSunKWhm2Day ?? 'not published yet'} kWh/m²/day, ${c.daysSinceRain === null ? 'no rain ≥ 1 mm in the window' : `last rain ${c.daysSinceRain} days ago`}`);
-        return { text: JSON.stringify({ ...c, site: st.settings.site.name, note: 'Daily history (open data, satellite and models), not a forecast. Rain, heat and wind cover the last 35 days; NASA publishes daily sun weeks later, so the sun and yield use the latest 30 days it has (sunFrom–sunTo). Yield = sun × 1.10 tilt gain × 0.80 performance ratio (rough).' }) };
+        engine.addLog('tool', `NASA POWER: ${c.days} days, sun ${c.meanSunKWhm2Day ?? 'not published yet'} kWh/m²/day (${c.sunFrom}–${c.sunTo}), ${c.daysSinceRain === null ? 'no rain ≥ 1 mm in the window' : `last rain ${c.daysSinceRain} days ago`}`);
+        return { text: JSON.stringify({ ...c, site: st.settings.site.name, note: 'Daily history (open data, satellite and models), not a forecast. Rain, heat and wind cover the last 35 days; NASA publishes daily sun weeks late, so the sun and yield are NOT recent: they are the same season last year (sunBasis same-season-last-year) or the latest published month (latest-published), dates sunFrom–sunTo. Never call them recent or the last 30 days; say which period they cover. Yield = sun × 1.10 tilt gain × 0.80 performance ratio (rough).' }) };
       } catch (e: any) {
         return { text: `NASA POWER request failed: ${e?.message ?? e}`, isError: true };
       }

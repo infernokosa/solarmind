@@ -128,7 +128,7 @@ export const TOOLS: Anthropic.Tool[] = [
   },
   {
     name: 'get_site_climate',
-    description: 'NASA POWER (open data, fetched live): the last ~30 days at the site: mean daily sun energy, the PV yield it implies (kWh/kWp/day) next to the 5 kWh/kWp/day planning assumption, rain days, days since the last real rain (≥ 1 mm, which washes panels), highest air temperature and wind. Use it to judge how long dust has been building up, to back savings numbers with measured sun, and to explain a weak period.',
+    description: 'NASA POWER (open data, fetched live), site history: rain, heat and wind over the last ~35 days; mean daily sun energy and the PV yield it implies (kWh/kWp/day, next to the 5 kWh/kWp/day planning assumption) for the same season last year, because NASA publishes sun weeks late (sunFrom–sunTo; never call it recent); rain days, days since the last real rain (≥ 1 mm, which washes panels), highest air temperature and wind. Use it to judge how long dust has been building up, to back savings numbers with measured sun, and to explain a weak period.',
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
