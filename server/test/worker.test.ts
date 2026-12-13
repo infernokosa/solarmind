@@ -24,5 +24,15 @@ const post = (body: unknown, token = 'secret') => new Request('https://x/v1/plan
   assert.equal(body.content[0].text, 'ok');
   r = await handle(new Request('https://x/v1/plan-step', { method: 'OPTIONS' }), env, fake);
   assert.equal(r.status, 204);
+  // public allowance: no token works while the shared daily quota lasts
+  let used = 0;
+  const hubEnv: any = { ...env, PUBLIC_DAILY_STEPS: '2', HUB: { idFromName: () => 'x', get: () => ({ fetch: async (rq: Request) => { const u = new URL(rq.url); assert.equal(u.pathname, '/internal/quota'); used++; return new Response(JSON.stringify({ ok: used <= 2 })); } }) } };
+  const noTok = () => new Request('https://x/v1/plan-step', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }) });
+  assert.equal((await handle(noTok(), hubEnv, fake)).status, 200);
+  assert.equal((await handle(noTok(), hubEnv, fake)).status, 200);
+  assert.equal((await handle(noTok(), hubEnv, fake)).status, 429);
+  assert.equal((await handle(post({ messages: [{ role: 'user', content: 'hi' }] }), hubEnv, fake)).status, 200, 'token skips the quota');
+  const hh: any = await (await handle(new Request('https://x/health'), hubEnv, fake)).json();
+  assert.equal(hh.publicSteps, 2);
   console.log('worker tests passed');
 })();

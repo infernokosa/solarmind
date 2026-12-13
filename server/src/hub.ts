@@ -183,7 +183,20 @@ export class HubObject {
   constructor(state: { storage: { get(k: string): Promise<any>; put(k: string, v: any): Promise<void> } }) {
     this.hub = new Hub(state.storage);
   }
+  private quota = { day: '', total: 0, perIp: {} as Record<string, number> };
   fetch(req: Request) {
+    if (new URL(req.url).pathname === '/internal/quota') return this.takeQuota(req);
     return hubFetch(this.hub, req);
+  }
+  /** Public (no app token) planner steps: a small daily allowance shared by everyone, and per visitor. */
+  private async takeQuota(req: Request) {
+    const { ip = '?', total = 300, perIp = 60 } = (await req.json().catch(() => ({}))) as { ip?: string; total?: number; perIp?: number };
+    const day = new Date().toISOString().slice(0, 10);
+    if (this.quota.day !== day) this.quota = { day, total: 0, perIp: {} };
+    const mine = this.quota.perIp[ip] ?? 0;
+    if (this.quota.total >= total || mine >= perIp) return json({ ok: false, used: this.quota.total });
+    this.quota.total++;
+    this.quota.perIp[ip] = mine + 1;
+    return json({ ok: true, used: this.quota.total });
   }
 }

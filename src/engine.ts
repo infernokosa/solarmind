@@ -135,7 +135,7 @@ class Engine {
       const j = await res.json();
       if (res.ok && j?.ok) this.origin = origin;
       // a server that needs the app token is used only once this device has it (the judge link sets it)
-      if (res.ok && j?.keyConfigured && !this.state.settings.plannerUrl && (!j.tokenRequired || this.state.settings.plannerToken)) {
+      if (res.ok && j?.keyConfigured && !this.state.settings.plannerUrl && (!j.tokenRequired || this.state.settings.plannerToken || j.publicSteps > 0)) {
         this.set({ settings: { ...this.state.settings, plannerUrl: origin } });
         this.addLog('info', `AI planner found on this server (${j.model})`);
       }

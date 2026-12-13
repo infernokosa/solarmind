@@ -29,6 +29,7 @@ export interface Env {
   ANTHROPIC_API_KEY?: string;
   LLM?: string; // 'qwen' → Qwen 3 on Cloudflare Workers AI (binding AI); otherwise Claude
   AI?: AiBinding;
+  PUBLIC_DAILY_STEPS?: string; // planner steps per day allowed without the app token (shared), 0/unset = token only
   QWEN_EFFORT?: string; // low | medium | xhigh (default low)
   CLAUDE?: { fetch(req: Request): Promise<Response> }; // service binding to the Claude worker: backup when Qwen fails
   APP_TOKEN?: string;
@@ -51,19 +52,27 @@ const cors = {
   'Access-Control-Allow-Headers': 'Content-Type, X-SolarMind-Token, X-Device-Key, X-SolarMind-Test-Backup',
   'Access-Control-Expose-Headers': 'X-SolarMind-Backup',
 };
+const publicLimit = (env: Env) => Math.max(0, Math.min(2000, Number(env.PUBLIC_DAILY_STEPS ?? 0) || 0));
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...cors } });
 
 export async function handle(req: Request, env: Env, client?: Anthropic): Promise<Response> {
   const url = new URL(req.url);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   const qwen = env.LLM === 'qwen';
-  if (req.method === 'GET' && url.pathname === '/health') return json({ ok: true, model: qwen ? QWEN_MODEL : MODEL, keyConfigured: qwen ? !!env.AI : !!env.ANTHROPIC_API_KEY, hub: !!env.HUB, tokenRequired: !!env.APP_TOKEN, ...(qwen ? { backup: env.CLAUDE ? MODEL : null, qwenPaused: Date.now() < qwenPausedUntil } : {}) });
+  if (req.method === 'GET' && url.pathname === '/health') return json({ ok: true, model: qwen ? QWEN_MODEL : MODEL, keyConfigured: qwen ? !!env.AI : !!env.ANTHROPIC_API_KEY, hub: !!env.HUB, tokenRequired: !!env.APP_TOKEN, publicSteps: publicLimit(env), ...(qwen ? { backup: env.CLAUDE ? MODEL : null, qwenPaused: Date.now() < qwenPausedUntil } : {}) });
   if (url.pathname.startsWith('/api/')) return hubRoute(req, url, env);
   if (req.method !== 'POST' || url.pathname !== '/v1/plan-step') {
     if (env.ASSETS && req.method === 'GET') return env.ASSETS.fetch(req); // serve the web app
     return json({ error: 'not found' }, 404);
   }
-  if (env.APP_TOKEN && req.headers.get('X-SolarMind-Token') !== env.APP_TOKEN) return json({ error: 'bad app token' }, 401);
+  if (env.APP_TOKEN && req.headers.get('X-SolarMind-Token') !== env.APP_TOKEN) {
+    // no (or wrong) token: allowed only within the small public daily allowance
+    if (!publicLimit(env) || !env.HUB) return json({ error: 'bad app token' }, 401);
+    const stub = env.HUB.get(env.HUB.idFromName('hub'));
+    const q = await stub.fetch(new Request('https://hub/internal/quota', { method: 'POST', body: JSON.stringify({ ip: req.headers.get('CF-Connecting-IP') ?? '?', total: publicLimit(env), perIp: 60 }) }));
+    const qj = (await q.json().catch(() => ({ ok: false }))) as { ok?: boolean };
+    if (!qj.ok) return json({ error: 'public daily limit reached: open the judge link with the access key' }, 429);
+  }
   if (qwen && !env.AI) return json({ error: 'Workers AI binding (AI) is not set on the server' }, 500);
   if (!qwen && !env.ANTHROPIC_API_KEY && !client) return json({ error: 'ANTHROPIC_API_KEY is not set on the server' }, 500);
 

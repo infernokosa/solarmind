@@ -7,6 +7,7 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 LLM = "qwen"
+PUBLIC_DAILY_STEPS = "400"  # planner steps per day for visitors without the access key
 
 [ai]
 binding = "AI"

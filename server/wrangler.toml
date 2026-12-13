@@ -3,6 +3,9 @@ main = "src/worker.ts"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
 
+[vars]
+PUBLIC_DAILY_STEPS = "400"  # planner steps per day for visitors without the access key
+
 # The web app built by `npm run build:web` in the project root (expo export → ../dist).
 [assets]
 directory = "../dist"
