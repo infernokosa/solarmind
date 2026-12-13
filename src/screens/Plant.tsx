@@ -70,7 +70,7 @@ export function Plant() {
       <Text style={{ color: C.text, fontSize: 16, fontWeight: '800', marginVertical: 6 }}>Waiting for your approval</Text>
       {pending.length === 0 ? <Card><Text style={s.dim}>Nothing waiting. Jobs that lost a resource conflict show as queued above and come back after the current job.</Text></Card> : null}
       {pending.map((j) => (
-        <Card key={j.id} style={{ borderColor: C.sun }} title={`${j.action === 'clean' ? 'Clean' : j.action === 'tilt' ? 'Tilt' : 'Inspect'} ${j.group}`} right={<Pill text={j.origin === 'planner' ? 'AI plan' : 'agent rules'} color={C.dim} />}>
+        <Card key={j.id} style={{ borderColor: C.sun }} title={`${j.action === 'clean' ? 'Clean' : j.action === 'tilt' ? 'Tilt' : 'Inspect'} ${j.group}`} right={<Pill text={j.origin === 'planner' ? 'AI plan' : 'auto monitor'} color={C.dim} />}>
           <Text style={s.body}>{j.reason}</Text>
           <View style={[s.row, { marginTop: 10 }]}>
             <Button title="Approve" color={C.good} onPress={() => plant.approve(j.id)} />

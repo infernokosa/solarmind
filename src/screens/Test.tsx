@@ -201,8 +201,8 @@ export function Test() {
         <Button title={report ? 'Run again' : 'Run all 30 cases'} onPress={() => setReport(runEval())} />
         {report ? (
           <View style={{ marginTop: 12 }}>
-            <Bar label="SolarMind agent" n={report.score.agent} total={report.total} color={C.good} />
-            <Bar label="Same agent without the forecast tool" n={report.score.agentNoWeather} total={report.total} color={C.info} />
+            <Bar label="SolarMind decision model" n={report.score.agent} total={report.total} color={C.good} />
+            <Bar label="Same model without the forecast" n={report.score.agentNoWeather} total={report.total} color={C.info} />
             <Bar label="Fixed weekly schedule" n={report.score.schedule} total={report.total} color={C.dim} />
             <Bar label="Threshold (< 85 % output)" n={report.score.threshold} total={report.total} color={C.dim} />
             <Text style={[s.dim, { marginTop: 6 }]}>
