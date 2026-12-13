@@ -58,7 +58,7 @@ export function Hardware() {
       {!mqtt ? (
         <Card style={{ borderColor: C.info }}>
           <Text style={[s.cardTitle, { color: C.info }]}>Future hardware link (not used in this prototype)</Text>
-          <Text style={s.body}>The demo runs on the built-in simulated rig, so this tab stays empty. It is the bring-up page for an ESP32 (on Mokxi, or a future rig with real panels): the ESP32 code is written, but a physical rig was not built or fully tested for this prototype.</Text>
+          <Text style={s.body}>The demo runs on the built-in simulated rig, so the values and checks below come from the simulator (labelled simulated). This is the bring-up page for an ESP32 (on Mokxi, or a future rig with real panels): the ESP32 code is written, but a physical rig was not built or fully tested for this prototype.</Text>
         </Card>
       ) : null}
 

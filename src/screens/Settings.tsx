@@ -175,7 +175,7 @@ export function Settings() {
         <Toggle value={draft.useWeather} onChange={(v) => setDraft({ ...draft, useWeather: v })} label="Use the forecast in decisions (skip cleaning before rain, block motion in strong gusts)" />
       </Card>
 
-      <Card title="SolarMind server (AI agent + ESP32 link)">
+      <Card title="SolarMind server (AI agent)">
         <Field label="Server URL, e.g. https://solarmind-planner.<you>.workers.dev (empty on the website: it uses its own server)" value={draft.plannerUrl} onChange={(v) => setDraft({ ...draft, plannerUrl: v })} />
         <Field label="App token (APP_TOKEN on the server)" secure value={draft.plannerToken} onChange={(v) => setDraft({ ...draft, plannerToken: v })} />
         <Text style={s.dim}>The AI model key stays on the server (see server/README.md). Leave empty in the phone app to use the built-in planner (and the built-in simulator). Safety checks always run in the app and on the ESP32, never in the model.</Text>
