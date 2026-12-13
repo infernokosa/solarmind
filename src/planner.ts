@@ -149,7 +149,7 @@ async function runTool(name: string, input: any): Promise<{ text: string; isErro
       const p = planDay({ weather: w!, lossPct: rAvg === null ? null : rAvg * 100, soiling: b.lossCause === 'soiling', tiltDeg: t.tilt });
       if (typeof p === 'string') return { text: p, isError: true };
       engine.setDayPlan(p);
-      return { text: JSON.stringify({ weather: w!.source === 'demo' ? 'demo weather (not real)' : 'Open-Meteo hourly (live)', panelB: { cause: b.lossCause, lossPct: rAvg === null ? null : round(rAvg * 100, 1), tiltDeg: round(t.tilt, 0) }, steps: p.steps.map((x) => ({ at: new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), action: x.action, netWh: round(x.netWh), why: x.why })), note: 'Steps are advice; each action still needs operator approval when its time comes.' }) };
+      return { text: JSON.stringify({ weather: w!.source === 'demo' ? 'demo weather (not real)' : 'Open-Meteo hourly (live)', panelB: { cause: b.lossCause === 'none' ? 'no fault found' : b.lossCause, lossPct: rAvg === null ? null : round(rAvg * 100, 1), tiltDeg: round(t.tilt, 0) }, steps: p.steps.map((x) => ({ at: new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), action: x.action, netWh: round(x.netWh), why: x.why })), note: 'Steps are advice; each action still needs operator approval when its time comes.' }) };
     }
     case 'get_plant_status':
       return { text: JSON.stringify(plant.snapshot()) };
@@ -198,7 +198,7 @@ export function savings(input: { loss_pct?: number; plant_kwp?: number } = {}) {
   return {
     basis: given !== null ? 'loss given by the operator' : lossPct !== null ? `live Panel B loss (${b?.lossCause ?? 'unknown cause'})` : 'no measurable loss right now (night, clouds or a clean panel): example with 10 % loss',
     lossPct: round(usedPct, 1),
-    plant: { kWp, recoveredKWhPerDay: round(kWhDay, 1), jodPerDay: round(kWhDay * PANEL.energyValueJod, 2), co2KgPerDay: round(kWhDay * PANEL.co2KgPerKWh, 1), recoveredKWhPerWeek: round(week, 0), jodPerWeek: round(week * PANEL.energyValueJod, 1), robotCostJodPerPass: round(robotJod, 1), netJodPerWeekAfterOneClean: round(week * PANEL.energyValueJod - robotJod, 1) },
+    plant: { kWp, recoveredKWhPerDay: round(kWhDay, 1), jodPerDay: round(kWhDay * PANEL.energyValueJod, 2), co2KgPerDay: round(kWhDay * PANEL.co2KgPerKWh, 1), recoveredKWhPerWeek: round(week, 0), jodPerWeek: round(week * PANEL.energyValueJod, 1), robotCostJodPerPlantPass: round(robotJod, 1), robotCostNote: `2 JOD water and wear per 11 kWp group pass, so ${round(robotJod, 1)} JOD for one pass over the whole ${kWp} kWp plant`, netJodPerWeekAfterOneClean: round(week * PANEL.energyValueJod - robotJod, 1) },
     labPanelB: { ratedW: PANEL.ratedW, recoveredWhPerDay: round(PANEL.ratedW * PANEL.dailyYieldKWhPerKWp * recover, 2), motorWhPerClean: PANEL.cleanEnergyWh },
     vsScheduleCleaning: 'In our 30-case test the agent chose right 30/30 with 0 unsafe moves; cleaning every 7 days was right 11/30 (4 unsafe). Smart timing avoids cleans before rain or a dust storm and cleans as soon as dirt costs more than the clean.',
     constants: '5 kWh/kWp/day, 0.1 JOD/kWh, 0.607 kg CO₂/kWh (phase-1 planning assumptions; estimates, not measurements)',
