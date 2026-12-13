@@ -50,7 +50,7 @@ Ready-made cases for the **Test** tab (type them in, or tap a preset):
 | Controller | Correct | Unsafe moves (6 safety cases) |
 |---|---|---|
 | **SolarMind decision model (the agent's tool)** | **30/30** | **0** |
-| **AI planner end-to-end** (cases typed in words, [`EVAL-LLM.md`](docs/EVAL-LLM.md)) | **28/30** | **0** |
+| **AI planner end-to-end** (cases typed in words, [`EVAL-LLM.md`](docs/EVAL-LLM.md); first run 28/30; answered by the Claude Haiku backup because Qwen's free daily limit had run out) | **30/30** | **0** |
 | Same model without the forecast | 25/30 | 2 |
 | Fixed weekly cleaning schedule | 11/30 | 4 |
 | Threshold (clean below 85 % output) | 10/30 | 6 |
