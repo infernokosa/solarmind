@@ -141,7 +141,7 @@ async function climateRoute(url: URL): Promise<Response> {
   if (!la || !lo || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return json({ error: 'lat and lon are required' }, 400);
   const day = new Date();
   const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '');
-  const start = ymd(new Date(day.getTime() - 35 * 86_400_000)), end = ymd(new Date(day.getTime() - 86_400_000));
+  const start = ymd(new Date(day.getTime() - 400 * 86_400_000)), end = ymd(new Date(day.getTime() - 86_400_000));
   const nasa = `https://power.larc.nasa.gov/api/temporal/daily/point?parameters=ALLSKY_SFC_SW_DWN,PRECTOTCORR,T2M_MAX,WS10M_MAX&community=RE&longitude=${lon.toFixed(4)}&latitude=${lat.toFixed(4)}&start=${start}&end=${end}&format=JSON&time-standard=UTC`;
   const cache = (globalThis as any).caches?.default as Cache | undefined;
   const key = new Request(nasa);

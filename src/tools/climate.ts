@@ -12,7 +12,9 @@ export interface ClimateReport {
   from: string;
   to: string;
   days: number;
-  meanSunKWhm2Day: number | null;
+  meanSunKWhm2Day: number | null; // mean of the latest 30 days that have sun data
+  sunFrom: string;
+  sunTo: string;
   yieldKWhPerKWpDay: number | null; // rough: sun × 1.10 (28° tilt) × 0.80 performance ratio
   assumedYieldKWhPerKWpDay: number;
   rainDays: number; // days with ≥ 1 mm
@@ -23,11 +25,12 @@ export interface ClimateReport {
 }
 
 const NASA = 'https://power.larc.nasa.gov/api/temporal/daily/point';
+const ymdStr = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '');
 const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '');
 
 export function nasaUrl(lat: number, lon: number, now = new Date()) {
   const end = new Date(now.getTime() - 86_400_000);
-  const start = new Date(now.getTime() - 35 * 86_400_000);
+  const start = new Date(now.getTime() - 400 * 86_400_000); // ~13 months: NASA publishes daily sun with a lag of weeks
   return `${NASA}?parameters=ALLSKY_SFC_SW_DWN,PRECTOTCORR,T2M_MAX,WS10M_MAX&community=RE&longitude=${lon.toFixed(4)}&latitude=${lat.toFixed(4)}&start=${ymd(start)}&end=${ymd(end)}&format=JSON&time-standard=UTC`;
 }
 
@@ -36,15 +39,19 @@ export function summariseClimate(j: any, lat: number, lon: number, assumed = 5):
   const p = j?.properties?.parameter ?? {};
   const sun = p.ALLSKY_SFC_SW_DWN ?? {}, rain = p.PRECTOTCORR ?? {}, tmax = p.T2M_MAX ?? {}, wind = p.WS10M_MAX ?? {};
   const ok = (v: any) => typeof v === 'number' && v > -900;
-  const days = Object.keys(sun).sort().filter((d) => ok(sun[d]) || ok(rain[d]));
+  const all = Object.keys(sun).sort();
+  const fmt = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
   const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
   const r2 = (x: number | null, d = 2) => (x === null ? null : Math.round(x * 10 ** d) / 10 ** d);
-  const sunVals = days.map((d) => sun[d]).filter(ok);
-  const meanSun = mean(sunVals);
+  // rain, heat and wind: the last 35 days; sun: the latest 30 days NASA has published
+  const cutoff = ymdStr(new Date(Date.now() - 35 * 86_400_000));
+  const days = all.filter((d) => d >= cutoff && (ok(rain[d]) || ok(tmax[d])));
+  const sunDays = all.filter((d) => ok(sun[d])).slice(-30);
+  const meanSun = mean(sunDays.map((d) => sun[d]));
   const wet = days.filter((d) => ok(rain[d]) && rain[d] >= 1);
   const last = wet[wet.length - 1];
-  const fmt = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
-  const daysSince = last ? Math.round((Date.now() - Date.parse(fmt(last))) / 86_400_000) : null;
+  const todayUtc = Date.parse(new Date().toISOString().slice(0, 10));
+  const daysSince = last ? Math.floor((todayUtc - Date.parse(fmt(last))) / 86_400_000) : null;
   const tVals = days.map((d) => tmax[d]).filter(ok);
   const wVals = days.map((d) => wind[d]).filter(ok);
   return {
@@ -54,6 +61,8 @@ export function summariseClimate(j: any, lat: number, lon: number, assumed = 5):
     to: days.length ? fmt(days[days.length - 1]) : '',
     days: days.length,
     meanSunKWhm2Day: r2(meanSun),
+    sunFrom: sunDays.length ? fmt(sunDays[0]) : '',
+    sunTo: sunDays.length ? fmt(sunDays[sunDays.length - 1]) : '',
     yieldKWhPerKWpDay: r2(meanSun === null ? null : meanSun * 1.1 * 0.8),
     assumedYieldKWhPerKWpDay: assumed,
     rainDays: wet.length,

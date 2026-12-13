@@ -44,7 +44,8 @@ const climateLine = (ar: boolean) => {
   const c = lastClimate;
   if (!c || !c.days) return '';
   const rain = c.daysSinceRain === null ? (ar ? 'ما نزل مطر يغسل الألواح آخر شهر' : 'no washing rain in the last month') : ar ? `آخر مطر غسل الألواح قبل ${c.daysSinceRain} يوم` : `the last washing rain was ${c.daysSinceRain} days ago`;
-  return ar ? ` حسب NASA POWER: ${rain}، ومعدل الشمس ${c.meanSunKWhm2Day} kWh/m² باليوم.` : ` NASA POWER: ${rain}; mean sun ${c.meanSunKWhm2Day} kWh/m² a day.`;
+  const sunTxt = c.meanSunKWhm2Day === null ? '' : ar ? `، ومعدل الشمس ${c.meanSunKWhm2Day} kWh/m² باليوم` : `; mean sun ${c.meanSunKWhm2Day} kWh/m² a day`;
+  return ar ? ` حسب NASA POWER: ${rain}${sunTxt}.` : ` NASA POWER: ${rain}${sunTxt}.`;
 };
 
 async function runTool(name: string, input: any): Promise<{ text: string; isError?: boolean; proposalId?: string; plantJobId?: string }> {
@@ -80,8 +81,8 @@ async function runTool(name: string, input: any): Promise<{ text: string; isErro
         const { lat, lon } = st.settings.site;
         const c = await fetchClimate(lat, lon, engine.serverUrl() || undefined);
         lastClimate = c;
-        engine.addLog('tool', `NASA POWER: ${c.days} days, sun ${c.meanSunKWhm2Day} kWh/m²/day, ${c.daysSinceRain === null ? 'no rain ≥ 1 mm in the window' : `last rain ${c.daysSinceRain} days ago`}`);
-        return { text: JSON.stringify({ ...c, site: st.settings.site.name, note: 'Daily history (open data, measured by satellite and models), not a forecast. Yield = sun × 1.10 tilt gain × 0.80 performance ratio (rough).' }) };
+        engine.addLog('tool', `NASA POWER: ${c.days} days, sun ${c.meanSunKWhm2Day ?? 'not published yet'} kWh/m²/day, ${c.daysSinceRain === null ? 'no rain ≥ 1 mm in the window' : `last rain ${c.daysSinceRain} days ago`}`);
+        return { text: JSON.stringify({ ...c, site: st.settings.site.name, note: 'Daily history (open data, satellite and models), not a forecast. Rain, heat and wind cover the last 35 days; NASA publishes daily sun weeks later, so the sun and yield use the latest 30 days it has (sunFrom–sunTo). Yield = sun × 1.10 tilt gain × 0.80 performance ratio (rough).' }) };
       } catch (e: any) {
         return { text: `NASA POWER request failed: ${e?.message ?? e}`, isError: true };
       }
