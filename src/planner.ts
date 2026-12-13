@@ -342,7 +342,7 @@ class Planner {
 }
 
 /** Goals the built-in planner can work on; anything else gets a polite "outside my specialty". */
-const ON_TOPIC_RE = /(panel|solar|pv\b|clean|tilt|angle|dust|dirt|soil|weather|rain|wind|gust|cloud|sun|energy|power|output|watt|kwh|plant|group|robot|sensor|hot ?spot|temperature|heat|inverter|battery|approve|approval|safe|stop|status|forecast|today|tomorrow|when|best time|case|lux|irradian|لوح|الواح|ألواح|شمس|طاقة|تنظيف|نظف|نظّف|زاوية|ميل|إمالة|امالة|غبار|غبرة|تراب|وسخ|أوساخ|طقس|مطر|ريح|رياح|هوا|هواء|غيم|إنتاج|انتاج|كهرب|واط|محطة|مجموع|روبوت|حساس|ساخن|حرارة|بطارية|انفرتر|موافقة|أمان|امان|آمن|وقف|توقف|حالة|وضع|اليوم|بكرا|بكره|إمتى|امتى|متى|وقت|خطة|خطه|فحص|افحص|شو لازم|قرار)/i;
+const ON_TOPIC_RE = /(panel|solar|\bpv\b|clean|tilt|dust|dirt|soil|weather|forecast|rain|wind|gust|irradian|energy|kwh|watt|inverter|robot|hot ?spot|sensor|plant group|60 panels|لوح|الواح|ألواح|شمسي|طاقة|تنظيف|نظف|نظّف|زاوية|إمالة|امالة|ميلان|غبار|غبرة|تراب|وسخ|أوساخ|طقس|مطر|رياح|ريح|غيم|إنتاج|انتاج|كهرب|واط|محطة|مجموعات|روبوت|حساس|نقطة ساخنة|انفرتر|بطارية)/i;
 
 /** Small talk ("how are you", thanks): a friendly line, then what SolarMind can do. */
 const SMALLTALK_RE = /(how are you|how's it going|thank|كيفك|كيف حالك|كيف الحال|شو أخبارك|شو اخبارك|شلونك|شكرا|شكراً|يسلمو|تسلم)/i;
