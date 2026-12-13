@@ -69,7 +69,7 @@ export function Overview() {
           <Stat label="Current" value={tB ? tB.current.toFixed(3) : '–'} unit="A" />
           <Stat label="Panel temp" value={tB ? tB.moduleTemp.toFixed(1) : '–'} unit="°C" sub={tB ? `air ${tB.ambientTemp.toFixed(1)} °C` : undefined} />
           <Stat label="Dust" value={tB ? tB.dust.toFixed(0) : '–'} unit="µg/m³" color={b?.dustLevel === 'high' ? C.bad : b?.dustLevel === 'moderate' ? C.warn : undefined} sub={b ? `${b.dustLevel}${tB?.dustSource === 'forecast' ? ' · Open-Meteo' : ''}` : undefined} />
-          <Stat label="Irradiance" value={tB ? tB.irradiance.toFixed(0) : '–'} unit="W/m²" />
+          <Stat label="Irradiance" value={tB ? tB.irradiance.toFixed(0) : '–'} unit="W/m²" sub={st.settings.mode === 'simulator' ? 'lab lamp (sim)' : undefined} />
           <Stat label="Tilt" value={tB ? tB.tilt.toFixed(0) : '–'} unit="°" sub={`optimum ${OPTIMAL_TILT}°`} />
         </View>
       </Card>
@@ -80,7 +80,7 @@ export function Overview() {
             <View style={s.grid}>
               <Stat label="Air" value={st.weather.now.tempC.toFixed(0)} unit="°C" sub={`cloud ${st.weather.now.cloudPct.toFixed(0)} %`} />
               <Stat label="Gusts" value={st.weather.now.gustKmh.toFixed(0)} unit="km/h" color={st.weather.now.gustKmh > WEATHER_LIMITS.maxGustKmhForMotion ? C.bad : undefined} sub={`limit ${WEATHER_LIMITS.maxGustKmhForMotion}`} />
-              <Stat label="Rain next 12 h" value={st.weather.next12h.maxRainProbPct.toFixed(0)} unit="%" sub={st.weather.next12h.rainHoursAhead !== null ? `likely in ~${st.weather.next12h.rainHoursAhead} h` : 'not expected'} />
+              <Stat label="Rain next 12 h" value={st.weather.next12h.maxRainProbPct.toFixed(0)} unit="%" sub={st.weather.next12h.rainHoursAhead !== null ? `likely in ~${st.weather.next12h.rainHoursAhead} h` : st.weather.next12h.maxRainProbPct >= 30 ? 'possible, below 60 %' : 'not expected'} />
               <Stat label="Dust (site)" value={st.weather.now.dustUgm3 !== null ? st.weather.now.dustUgm3.toFixed(0) : '–'} unit="µg/m³" sub={st.weather.next12h.maxDustUgm3 !== null ? `peak ${st.weather.next12h.maxDustUgm3.toFixed(0)} in ~${st.weather.next12h.dustPeakHoursAhead} h` : undefined} />
             </View>
             <Text style={[s.dim, { marginTop: 6 }]}>{st.settings.useWeather ? 'Used in decisions: no cleaning just before rain or a dust peak, no motion in strong gusts.' : 'Shown only: turned off in Settings.'} Updated {new Date(st.weather.fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.</Text>

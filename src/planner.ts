@@ -111,7 +111,7 @@ async function runTool(name: string, input: any): Promise<{ text: string; isErro
         text: JSON.stringify({
           mode: st.settings.mode === 'mqtt' ? 'real hardware over MQTT'
             : st.settings.mode === 'cloud' ? (st.settings.cloudSource === 'real' ? 'real ESP32 rig via the SolarMind server' : `ESP32 simulated on ${st.settings.cloudSource === 'mokxi' ? 'Mokxi' : 'Wokwi'} via the SolarMind server (simulated readings; dust on Panel B is virtual)`)
-            : 'built-in simulator',
+            : 'built-in simulator (a lab lamp at midday-level light, so the demo works at any hour; it does not follow the real sun)',
           link: st.link, dataAgeSeconds: t ? Math.round((Date.now() - t.ts) / 1000) : null,
           actuator: st.status.B ?? null, safetyBlocked: st.safety.blocked, safetyReasons: st.safety.reasons,
           waitingRequest: waiting ? { id: waiting.id, title: waiting.title, status: waiting.status } : null,
