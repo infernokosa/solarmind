@@ -37,7 +37,7 @@ const MAX_TURNS = 10;
 
 const round = (v: number | null | undefined, d = 2) => (typeof v === 'number' && Number.isFinite(v) ? +v.toFixed(d) : null);
 
-async function runTool(name: string, input: any): Promise<{ text: string; isError?: boolean; proposalId?: string }> {
+async function runTool(name: string, input: any): Promise<{ text: string; isError?: boolean; proposalId?: string; plantJobId?: string }> {
   const st = engine.state;
   switch (name) {
     case 'get_panel_readings': {
@@ -138,7 +138,7 @@ async function runTool(name: string, input: any): Promise<{ text: string; isErro
       if (!['G1', 'G2', 'G3'].includes(g) || !['clean', 'tilt', 'inspect'].includes(a)) return { text: 'group must be G1–G3 and action clean, tilt or inspect', isError: true };
       const j = plant.request(g, a, String(input.reason ?? '').slice(0, 400), 'planner');
       if (typeof j === 'string') return { text: `Not queued: ${j}`, isError: true };
-      return { text: `Plant job ${j.id} (${a} ${g}) is waiting for the operator (approval card on the Ask AI page and in the 60 panels tab). Nothing has moved. Summarise and stop.` };
+      return { text: `Plant job ${j.id} (${a} ${g}) is waiting for the operator (approval card on the Ask AI page and in the 60 panels tab). Nothing has moved. Summarise and stop; you will get an update when it finishes.`, plantJobId: j.id };
     }
     default:
       return { text: `Unknown tool ${name}`, isError: true };
@@ -186,6 +186,7 @@ class Planner {
   private listeners = new Set<() => void>();
   private messages: Anthropic.MessageParam[] = [];
   private unsub?: () => void;
+  private unsubPlant?: () => void;
   state: PlannerState = { running: false, steps: [], engine: 'builtin' };
 
   subscribe = (fn: () => void) => {
@@ -217,6 +218,7 @@ class Planner {
     if (this.state.running || !goal.trim()) return;
     const useClaude = !!engine.state.settings.plannerUrl;
     this.unsub?.();
+    this.unsubPlant?.();
     this.set({ running: true, goal, steps: [], engine: useClaude ? 'claude' : 'builtin', waitingOn: undefined });
     this.step('goal', goal);
     engine.addLog('decision', `Goal from operator: ${goal}`);
@@ -276,6 +278,7 @@ class Planner {
         engine.addLog('tool', `${TOOL_LABEL[b.name] ?? b.name}${r.isError ? ' (failed)' : ''}`);
         this.step((b.name === 'request_operator_approval' || b.name === 'request_plant_approval') && !r.isError ? 'approval' : 'tool', TOOL_LABEL[b.name] ?? b.name, r.text);
         if (r.proposalId) this.watch(r.proposalId);
+        if (r.plantJobId) this.watchPlant(r.plantJobId);
         results.push({ type: 'tool_result', tool_use_id: b.id, content: r.text, is_error: r.isError || undefined });
       }
       this.messages.push({ role: 'user', content: results });
@@ -303,6 +306,41 @@ class Planner {
         this.set({ running: false });
       }
     });
+  }
+
+  /** Same for a 60-panel plant job: when it finishes, tell the model the re-evaluated ranking. */
+  private watchPlant(id: string) {
+    this.set({ waitingOn: id });
+    this.unsubPlant?.();
+    const off = plant.subscribe(() => {
+      const j = plant.state.jobs.find((x) => x.id === id);
+      if (!j || j.status === 'pending' || j.status === 'executing') return;
+      off();
+      this.unsubPlant = undefined;
+      this.set({ waitingOn: undefined });
+      setTimeout(() => this.afterPlantJob(j), 100); // let the plant re-evaluate first
+    });
+    this.unsubPlant = () => { off(); };
+  }
+
+  private afterPlantJob(j: { action: string; group: string; status: string }) {
+    {
+      const next = plant.state.plans.filter((p) => ['clean', 'tilt', 'inspect'].includes(p.action)).map((p) => `#${p.rank} ${p.group} ${p.action}${p.queued ? ' (queued)' : ''}`).join(', ') || 'no further job needed';
+      const update = `Update: plant job ${j.action} ${j.group} is now ${j.status}. The plant was re-evaluated: ${next}.`;
+      this.step('update', update);
+      if (this.state.engine !== 'claude' || this.state.running) return;
+      this.set({ running: true });
+      (async () => {
+        try {
+          this.messages.push({ role: 'user', content: `${update}\nGive a short final evaluation in my language and say what comes next (do not request another job unless I ask).` });
+          await this.loop();
+        } catch (e: any) {
+          this.step('error', e?.message ?? String(e));
+        } finally {
+          this.set({ running: false });
+        }
+      })();
+    }
   }
 
   /** Same tools, fixed order: used when no Claude proxy is configured. */
@@ -372,6 +410,7 @@ class Planner {
       const first = top[0];
       const req = await runTool('request_plant_approval', { group: first.group, action: first.action, reason: first.reason });
       this.step(req.isError ? 'tool' : 'approval', TOOL_LABEL.request_plant_approval, req.text);
+      if (req.plantJobId) this.watchPlant(req.plantJobId);
       const order = top.map((p) => `${p.group} (${p.action})`).join(ar ? '، ' : ', ');
       this.step('answer', ar
         ? `الترتيب: ${order}. ${queued.length ? `${queued.join('، ')} بالانتظار لأن المورد مشغول. ` : ''}${req.isError ? '' : `طلبت موافقتك على ${first.action} ${first.group}${first.netJod7d > 0 ? ` (+${first.netJod7d.toFixed(2)} دينار بالأسبوع تقريباً)` : first.action === 'inspect' ? ' (أمان أولاً)' : ''}.`}`
@@ -407,6 +446,7 @@ class Planner {
   clear() {
     if (this.state.running) return;
     this.unsub?.();
+    this.unsubPlant?.();
     this.set({ steps: [], goal: undefined, waitingOn: undefined });
   }
 }
