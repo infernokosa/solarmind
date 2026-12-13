@@ -121,11 +121,24 @@ async function climateRoute(url: URL): Promise<Response> {
   const key = new Request(nasa);
   const hit = await cache?.match(key).catch(() => undefined);
   if (hit) return new Response(hit.body, { status: 200, headers: { 'Content-Type': 'application/json', ...cors, 'X-Cache': 'hit' } });
-  const res = await fetch(nasa);
-  if (!res.ok) return json({ error: `NASA POWER ${res.status}` }, 502);
+  // a second copy per site that lives for a week: served when NASA is down or slow
+  const staleKey = new Request(`https://cache.solarmind/climate?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`);
+  const stale = async (why: string) => {
+    const old = await cache?.match(staleKey).catch(() => undefined);
+    if (old) return new Response(old.body, { status: 200, headers: { 'Content-Type': 'application/json', ...cors, 'X-Cache': 'stale', 'X-Stale-Reason': why } });
+    return json({ error: `NASA POWER ${why}` }, 502);
+  };
+  let res: Response;
+  try {
+    res = await fetch(nasa, { signal: AbortSignal.timeout(15_000) });
+  } catch (e) {
+    return stale(String((e as Error)?.name === 'TimeoutError' ? 'timeout' : (e as Error)?.message ?? e).slice(0, 80));
+  }
+  if (!res.ok) return stale(String(res.status));
   const body = await res.text();
   const out = new Response(body, { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=21600', ...cors } });
   await cache?.put(key, out.clone()).catch(() => undefined);
+  await cache?.put(staleKey, new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=604800' } })).catch(() => undefined);
   return out;
 }
 

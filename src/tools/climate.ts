@@ -82,15 +82,39 @@ export function summariseClimate(j: any, lat: number, lon: number, assumed = 5):
   };
 }
 
-export async function fetchClimate(lat: number, lon: number, server?: string): Promise<ClimateReport> {
+async function getJson(url: string, ms: number) {
   const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), 20_000);
+  const t = setTimeout(() => ctl.abort(), ms);
   try {
-    const url = server ? `${server.replace(/\/$/, '')}/api/climate?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}` : nasaUrl(lat, lon);
     const res = await fetch(url, { signal: ctl.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return summariseClimate(await res.json(), lat, lon);
+    return await res.json();
   } finally {
     clearTimeout(t);
   }
+}
+
+let lastGood: { at: number; report: ClimateReport } | null = null;
+
+/**
+ * Our server's cached copy first, then NASA directly. If both fail (NASA is down or slow), the last
+ * good report from this session is returned with `stale` set, so the agent can still answer.
+ */
+export async function fetchClimate(lat: number, lon: number, server?: string): Promise<ClimateReport & { stale?: string }> {
+  const urls = [
+    ...(server ? [`${server.replace(/\/$/, '')}/api/climate?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`] : []),
+    nasaUrl(lat, lon),
+  ];
+  let err: unknown;
+  for (const u of urls) {
+    try {
+      const report = summariseClimate(await getJson(u, 12_000), lat, lon);
+      lastGood = { at: Date.now(), report };
+      return report;
+    } catch (e) {
+      err = e;
+    }
+  }
+  if (lastGood) return { ...lastGood.report, stale: `NASA POWER is not answering right now; this is the copy fetched ${Math.round((Date.now() - lastGood.at) / 60_000)} min ago` };
+  throw err instanceof Error ? err : new Error(String(err));
 }
