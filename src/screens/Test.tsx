@@ -159,7 +159,7 @@ export function Test() {
   return (
     <ScrollView ref={scroller} contentContainerStyle={{ padding: 14, paddingBottom: 30 }}>
       <Card title="Try your own case" right={<Pill text="for judges" color={C.sun} />}>
-        <Text style={[s.dim, { marginBottom: 8 }]}>Type any situation. SolarMind turns it into sensor readings and runs the same agent logic the rig uses. Start from a preset or change any number.</Text>
+        <Text style={[s.dim, { marginBottom: 8 }]}>Type any situation. SolarMind turns it into sensor readings and runs the same decision model the agent uses on the rig. Start from a preset or change any number.</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
           {PRESETS.map((p) => (
             <Pressable key={p.label} onPress={() => load(p.input)} style={{ borderWidth: 1, borderColor: C.line, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 4 }}>
