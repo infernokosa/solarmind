@@ -18,7 +18,7 @@ assert.equal(oa[2].tool_calls![0].function.name, 'get_panel_readings');
 assert.equal(oa[3].role, 'tool');
 assert.equal(oa[3].tool_call_id, 'tu_1');
 assert.equal(oa[3].content, '{"lossB":12}');
-assert.equal(QWEN_TOOLS.length, 10);
+assert.equal(QWEN_TOOLS.length, 11);
 
 // 2. OpenAI-shaped answer with a tool call (arguments as a string), plus thinking to strip
 let m = fromOpenAI({ choices: [{ message: { content: '<think>hmm</think>1. Check weather', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'get_weather_forecast', arguments: '{}' } }] }, finish_reason: 'tool_calls' }] });
@@ -60,7 +60,7 @@ const post = (body: unknown) => new Request('https://x/v1/plan-step', { method: 
   const body: any = await r.json();
   assert.equal(body.content[0].text, 'تمام');
   assert.equal(lastModel, QWEN_MODEL);
-  assert.equal(lastInput.tools.length, 10);
+  assert.equal(lastInput.tools.length, 11);
   assert.equal(lastInput.reasoning_effort, 'low');
   env.AI.run = async () => { throw new Error('4006: you have used up your daily free allocation of 10,000 neurons'); };
   r = await handle(post({ messages: history }), env);

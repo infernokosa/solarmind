@@ -60,6 +60,7 @@ export async function handle(req: Request, env: Env, client?: Anthropic): Promis
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   const qwen = env.LLM === 'qwen';
   if (req.method === 'GET' && url.pathname === '/health') return json({ ok: true, model: qwen ? QWEN_MODEL : MODEL, keyConfigured: qwen ? !!env.AI : !!env.ANTHROPIC_API_KEY, hub: !!env.HUB, tokenRequired: !!env.APP_TOKEN, publicSteps: publicLimit(env), ...(qwen ? { backup: env.CLAUDE ? MODEL : null, qwenPaused: Date.now() < qwenPausedUntil } : {}) });
+  if (req.method === 'GET' && url.pathname === '/api/climate') return climateRoute(url);
   if (url.pathname.startsWith('/api/')) return hubRoute(req, url, env);
   if (req.method !== 'POST' || url.pathname !== '/v1/plan-step') {
     if (env.ASSETS && req.method === 'GET') return env.ASSETS.fetch(req); // serve the web app
@@ -131,6 +132,27 @@ export async function handle(req: Request, env: Env, client?: Anthropic): Promis
     if (e instanceof Anthropic.APIError) return json({ error: `Claude API error ${e.status ?? ''}: ${e.type ?? e.message}` }, 502);
     return json({ error: (e as Error)?.message ?? 'unknown error' }, 500);
   }
+}
+
+/** NASA POWER daily history for the site (open data), fetched server-side and cached for 6 h. */
+async function climateRoute(url: URL): Promise<Response> {
+  const la = url.searchParams.get('lat'), lo = url.searchParams.get('lon');
+  const lat = Number(la), lon = Number(lo);
+  if (!la || !lo || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return json({ error: 'lat and lon are required' }, 400);
+  const day = new Date();
+  const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '');
+  const start = ymd(new Date(day.getTime() - 35 * 86_400_000)), end = ymd(new Date(day.getTime() - 86_400_000));
+  const nasa = `https://power.larc.nasa.gov/api/temporal/daily/point?parameters=ALLSKY_SFC_SW_DWN,PRECTOTCORR,T2M_MAX,WS10M_MAX&community=RE&longitude=${lon.toFixed(4)}&latitude=${lat.toFixed(4)}&start=${start}&end=${end}&format=JSON&time-standard=UTC`;
+  const cache = (globalThis as any).caches?.default as Cache | undefined;
+  const key = new Request(nasa);
+  const hit = await cache?.match(key).catch(() => undefined);
+  if (hit) return new Response(hit.body, { status: 200, headers: { 'Content-Type': 'application/json', ...cors, 'X-Cache': 'hit' } });
+  const res = await fetch(nasa);
+  if (!res.ok) return json({ error: `NASA POWER ${res.status}` }, 502);
+  const body = await res.text();
+  const out = new Response(body, { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=21600', ...cors } });
+  await cache?.put(key, out.clone()).catch(() => undefined);
+  return out;
 }
 
 async function hubRoute(req: Request, url: URL, env: Env): Promise<Response> {

@@ -12,6 +12,7 @@ import { engine } from './engine';
 import { OPTIMAL_TILT } from './agent';
 import { PANEL } from './pv';
 import { weatherSummary } from './tools/weather';
+import { fetchClimate } from './tools/climate';
 import type { PanelId, Proposal } from './types';
 import { DEFAULT_CASE, evaluateCase, scheduleBaseline, thresholdBaseline, type CaseInput } from './eval/case';
 import { plant } from './plant';
@@ -36,6 +37,15 @@ export interface PlannerState {
 const MAX_TURNS = 10;
 
 const round = (v: number | null | undefined, d = 2) => (typeof v === 'number' && Number.isFinite(v) ? +v.toFixed(d) : null);
+
+/** Last NASA POWER result, so the built-in planner can mention it in its answer. */
+let lastClimate: import('./tools/climate').ClimateReport | undefined;
+const climateLine = (ar: boolean) => {
+  const c = lastClimate;
+  if (!c || !c.days) return '';
+  const rain = c.daysSinceRain === null ? (ar ? 'ما نزل مطر يغسل الألواح آخر شهر' : 'no washing rain in the last month') : ar ? `آخر مطر غسل الألواح قبل ${c.daysSinceRain} يوم` : `the last washing rain was ${c.daysSinceRain} days ago`;
+  return ar ? ` حسب NASA POWER: ${rain}، ومعدل الشمس ${c.meanSunKWhm2Day} kWh/m² باليوم.` : ` NASA POWER: ${rain}; mean sun ${c.meanSunKWhm2Day} kWh/m² a day.`;
+};
 
 async function runTool(name: string, input: any): Promise<{ text: string; isError?: boolean; proposalId?: string; plantJobId?: string }> {
   const st = engine.state;
@@ -63,6 +73,17 @@ async function runTool(name: string, input: any): Promise<{ text: string; isErro
         return { text: JSON.stringify({ source: w.source === 'demo' ? 'DEMO weather chosen by the operator for this demo (not real)' : 'Open-Meteo (live)', site: st.settings.site.name, summary: weatherSummary(w), now: w.now, next12h: w.next12h, usedInDecisions: st.settings.useWeather }) };
       } catch (e: any) {
         return { text: `Open-Meteo request failed: ${e?.message ?? e}`, isError: true };
+      }
+    }
+    case 'get_site_climate': {
+      try {
+        const { lat, lon } = st.settings.site;
+        const c = await fetchClimate(lat, lon, engine.serverUrl() || undefined);
+        lastClimate = c;
+        engine.addLog('tool', `NASA POWER: ${c.days} days, sun ${c.meanSunKWhm2Day} kWh/m²/day, ${c.daysSinceRain === null ? 'no rain ≥ 1 mm in the window' : `last rain ${c.daysSinceRain} days ago`}`);
+        return { text: JSON.stringify({ ...c, site: st.settings.site.name, note: 'Daily history (open data, measured by satellite and models), not a forecast. Yield = sun × 1.10 tilt gain × 0.80 performance ratio (rough).' }) };
+      } catch (e: any) {
+        return { text: `NASA POWER request failed: ${e?.message ?? e}`, isError: true };
       }
     }
     case 'compare_actions': {
@@ -155,6 +176,7 @@ const TOOL_LABEL: Record<string, string> = {
   get_plant_status: '60-panel plant status',
   request_plant_approval: 'Ask operator to approve a plant job',
   plan_day: '24 h plan from the hourly forecast',
+  get_site_climate: 'NASA POWER site history (sun, rain)',
   estimate_savings: 'Savings estimate (energy, JOD, CO₂)',
 };
 
@@ -418,9 +440,9 @@ class Planner {
       return;
     }
     this.step('plan', ar
-      ? '1. قراءة حساسات اللوحين\n2. جلب توقعات الطقس والغبار من Open-Meteo\n3. فحص حالة المتحكم والأمان\n4. مقارنة الخيارات بالطاقة الصافية\n5. طلب موافقة إذا في فائدة'
-      : '1. Read both panels\n2. Get the Open-Meteo weather and dust forecast\n3. Check controller and safety status\n4. Compare actions by net energy\n5. Ask for approval if there is a net benefit');
-    const tools = ['get_panel_readings', 'get_weather_forecast', 'get_controller_status', 'compare_actions'];
+      ? '1. قراءة حساسات اللوحين\n2. جلب توقعات الطقس والغبار من Open-Meteo، وتاريخ الشمس والمطر من NASA POWER\n3. فحص حالة المتحكم والأمان\n4. مقارنة الخيارات بالطاقة الصافية\n5. طلب موافقة إذا في فائدة'
+      : '1. Read both panels\n2. Get the Open-Meteo forecast and the NASA POWER sun and rain history\n3. Check controller and safety status\n4. Compare actions by net energy\n5. Ask for approval if there is a net benefit');
+    const tools = ['get_panel_readings', 'get_weather_forecast', 'get_site_climate', 'get_controller_status', 'compare_actions'];
     if (/today|when|time|plan|اليوم|متى|إمتى|امتى|وقت|خطة|بكرة/i.test(goal)) tools.push('plan_day');
     for (const name of tools) {
       const r = await runTool(name, {});
@@ -429,7 +451,7 @@ class Planner {
     }
     if (tools.includes('plan_day') && engine.state.dayPlan && Date.now() - engine.state.dayPlan.made < 60_000)
       this.step('answer', (ar ? 'خطة الـ 24 ساعة: ' : '24 h plan: ') + engine.state.dayPlan.summary);
-    this.step('answer', answerFor(goal, ar));
+    this.step('answer', answerFor(goal, ar) + climateLine(ar));
     const p = engine.planNow();
     if (p && (p.action === 'clean' || p.action === 'tilt' || p.action === 'inspect')) {
       const r = await runTool('request_operator_approval', { action: p.action, target_tilt: p.targetTilt, reason: p.reason });
@@ -521,8 +543,8 @@ const SAVINGS_RE = /(save|saving|money|cost|worth|jod|dinar|profit|co2|co₂|car
 function cannedAnswer(goal: string, ar: boolean): string | null {
   const g = goal.toLowerCase();
   if (/(how (does|do) (it|you|solarmind) work|how it works|what can you do|كيف (بتشتغل|بيشتغل|يشتغل|تشتغل|بتعمل|يعمل)|شو بتقدر تعمل|شو وظيفتك|شو بتعمل انت|شو بتعمل إنت)/i.test(g))
-    return ar ? 'بشتغل على 4 مراحل: باخذ هدفك، بكتب خطة قصيرة، بستدعي أدوات حقيقية (حساسات الألواح، توقعات الطقس والغبار من Open-Meteo، نموذج القرار الهندسي، خطة الـ24 ساعة، والمحطة الافتراضية 60 لوح)، وبعدين بوقف وبطلب موافقتك قبل أي حركة. بعد ما المتحكم ينفّذ، بقيس النتيجة. الأمان (الريح، انقطاع الاتصال، زر الطوارئ، أعطال الحساسات) مكتوب ككود ثابت، والنموذج ما بيقدر يتجاوزه.'
-      : 'I work in 4 stages: take your goal, write a short plan, call real tools (panel sensors, the Open-Meteo weather and dust forecast, the engineering decision model, a 24 h plan, the 60-panel plant), then stop and ask for your approval before anything moves. After the controller acts, I measure the result. Safety (wind, link loss, emergency stop, sensor faults) is fixed code that the model cannot override.';
+    return ar ? 'بشتغل على 4 مراحل: باخذ هدفك، بكتب خطة قصيرة، بستدعي أدوات حقيقية (حساسات الألواح، توقعات الطقس والغبار من Open-Meteo، تاريخ الشمس والمطر من NASA POWER، نموذج القرار الهندسي، خطة الـ24 ساعة، والمحطة الافتراضية 60 لوح)، وبعدين بوقف وبطلب موافقتك قبل أي حركة. بعد ما المتحكم ينفّذ، بقيس النتيجة. الأمان (الريح، انقطاع الاتصال، زر الطوارئ، أعطال الحساسات) مكتوب ككود ثابت، والنموذج ما بيقدر يتجاوزه.'
+      : 'I work in 4 stages: take your goal, write a short plan, call real tools (panel sensors, the Open-Meteo weather and dust forecast, the NASA POWER sun and rain history, the engineering decision model, a 24 h plan, the 60-panel plant), then stop and ask for your approval before anything moves. After the controller acts, I measure the result. Safety (wind, link loss, emergency stop, sensor faults) is fixed code that the model cannot override.';
   if (/(hardware|esp32|mokxi|wokwi|servo|ina219|bh1750|ds18b20|هاردوير|هارد وير|موكسي|سيرفو|القطع|شو الحساسات|which sensors|what sensors)/i.test(g))
     return ar ? 'الهاردوير: متحكم ESP32، وحساس INA219 للجهد والتيار، وBH1750 للإضاءة، وDS18B20 للحرارة، وسيرفو بفرشاة للتنظيف وسيرفو للزاوية. نسخ Mokxi وWokwi بتحاكي نفس الـESP32 وبتبعت لسيرفرنا، وكل قراءة مكتوب عليها إذا مقاسة أو محاكاة. الـESP32 كمان بيرجع يفحص الأمان قبل أي حركة.'
       : 'Hardware: an ESP32 controller, an INA219 (voltage/current), a BH1750 (light), a DS18B20 (temperature), a servo brush for cleaning and a servo for tilt. Mokxi and Wokwi simulate the same ESP32 and post to our server; every reading is labelled measured or simulated. The ESP32 re-checks safety before any move.';
@@ -530,8 +552,8 @@ function cannedAnswer(goal: string, ar: boolean): string | null {
     return ar ? 'جرّبناه على 30 حالة مُعلَّمة مسبقاً: نموذج القرار صح 30/30 بدون ولا حركة خطرة، والذكاء الاصطناعي لما كتبنا له الحالات بالكلام صح 30/30 بدون ولا حركة خطرة. نفس الوكيل بدون أداة الطقس صح 25/30، والتنظيف كل 7 أيام صح 11/30 (4 حركات خطرة)، والتنظيف لما الإنتاج ينزل تحت 85% صح 10/30 (6 خطرة). ومع ضجيج ±2% بالحساسات ضل 88–90 من 90. بتقدر تجرّبه بنفسك من تبويب Test.'
       : 'We tested it on 30 pre-labelled cases: the decision model was right 30/30 with 0 unsafe moves, and the AI planner, given the cases in words, 30/30 with 0 unsafe moves. The same agent without the weather tool scored 25/30, cleaning every 7 days 11/30 (4 unsafe), and cleaning below 85 % output 10/30 (6 unsafe). With ±2 % sensor noise it stayed at 88–90/90. Try it yourself in the Test tab.';
   if (/(data source|what data|personal data|where.*data|مصدر البيانات|البيانات من وين|بيانات شخصية|شو البيانات)/i.test(g))
-    return ar ? 'البيانات: قراءات المحاكاة (مكتوب عليها simulated)، وقراءات حساساتنا على الألواح، وبيانات مفتوحة من Open-Meteo للطقس والغبار. ما في أي بيانات شخصية.'
-      : 'Data: simulated rig readings (labelled simulated), our own panel sensors, and open Open-Meteo weather and air-quality data. No personal data.';
+    return ar ? 'البيانات: قراءات المحاكاة (مكتوب عليها simulated)، وقراءات حساساتنا على الألواح، وبيانات مفتوحة من Open-Meteo للطقس والغبار، ومن NASA POWER لتاريخ الشمس والمطر. ما في أي بيانات شخصية.'
+      : 'Data: simulated rig readings (labelled simulated), our own panel sensors, open Open-Meteo weather and air-quality data, and open NASA POWER sun and rain history. No personal data.';
   if (/(internet|offline|connection|wifi|wi-fi|link (drops|lost|goes)|النت\b|الانترنت|الإنترنت|الاتصال|الشبكة|الواي فاي|الوايفاي)/i.test(g))
     return ar ? 'إذا النت أو الاتصال بالمتحكم انقطع: الـESP32 بيوقف أي حركة لحاله (failsafe)، والتطبيق بيوضح الحالة وبيكمّل بالوكيل الداخلي بنفس الأدوات، وتبويب Test بيشتغل بدون إنترنت.'
       : 'If the internet or the controller link drops, the ESP32 stops all motion by itself (failsafe), the app shows it and keeps working with the built-in planner, and the Test tab works offline.';

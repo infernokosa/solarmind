@@ -8,12 +8,13 @@ SolarMind uses **no personal data**. Nothing about users is collected or sent an
 | Panel readings on the rig | Our ESP32 sensors (INA219, BH1750, DS18B20) | Measured on our own lab panels, tagged `measured` | Hardware demo |
 | Weather forecast (temperature, cloud, rain probability, wind, irradiance) | [Open-Meteo Forecast API](https://open-meteo.com/en/docs) | Open data, free for non-commercial use | Decision timing, wind safety |
 | Surface dust and aerosol optical depth | [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api) | Open data (CAMS model), free for non-commercial use | Dust level when the rig has no dust sensor; dust-peak timing |
+| Site history, last ~30 days (daily sun, rain, max temperature, max wind) | [NASA POWER](https://power.larc.nasa.gov/) daily API, live tool `get_site_climate` (through our server, cached 6 h) | Open data (NASA), no key | Days since the last washing rain, measured sun behind the savings numbers |
 | Historical hourly weather for Irbid, 2025 (sun on a flat surface, air temperature, wind; 8,760 hours) | [NASA POWER](https://power.larc.nasa.gov/) hourly API, via `scripts/nasa-power.mjs` | Open data (NASA), no key | Checks the 5 kWh/kWp/day yield assumption: [`NASA-POWER.md`](NASA-POWER.md) |
 | Planning constants (5 kWh/kWp/day yield, 0.1 JOD/kWh, 0.607 kg CO₂/kWh, 33 kWp example plant) | Phase 1 report assumptions | Published assumptions, illustrative | Scaled savings shown in the app |
 
 What leaves the device:
 
-- Open-Meteo receives only the site latitude and longitude.
+- Open-Meteo and NASA POWER receive only the site latitude and longitude.
 - The planner server receives the operator's goal text and the tool results (panel numbers and forecast). It sends them to the Qwen 3 model on Cloudflare Workers AI (zero data retention), or to the Claude API when the backup answers, and stores nothing.
 - The MQTT broker carries telemetry and commands for our rig only.
 

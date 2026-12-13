@@ -4,7 +4,7 @@ SolarMind is an AI agent that looks after solar panels. It reads the panels' sen
 
 Built by **Team ROOTICE** for RoboCraft 2.0.0, Green Economy & Energy track (Phase 2).
 
-> **بالعربي:** SolarMind وكيل ذكاء اصطناعي بيراقب الألواح الشمسية. بياخذ هدف منك، بيقسمه لخطوات، بيستخدم أدوات حقيقية (حساسات اللوح، توقعات الطقس والغبار من Open-Meteo، نموذج حساب الطاقة)، وبيوقف يستنى موافقتك قبل ما يحرّك أي إشي. بعد التنفيذ بيقيس النتيجة.
+> **بالعربي:** SolarMind وكيل ذكاء اصطناعي بيراقب الألواح الشمسية. بياخذ هدف منك، بيقسمه لخطوات، بيستخدم أدوات حقيقية (حساسات اللوح، توقعات الطقس والغبار من Open-Meteo، تاريخ الشمس والمطر من NASA POWER، نموذج حساب الطاقة)، وبيوقف يستنى موافقتك قبل ما يحرّك أي إشي. بعد التنفيذ بيقيس النتيجة.
 
 ## Try it in 2 minutes (no hardware needed)
 
@@ -73,6 +73,8 @@ npx expo start            # phone: scan the QR code with Expo Go
  goal ──► Qwen 3 planner ────────► tools ──────────────────────────► approval card ──► ESP32 ──► evaluate
           (server/, Workers AI)    • get_panel_readings  (sensors)     (human, 2 min)    (re-checks
                                    • get_weather_forecast (Open-Meteo)                    safety)
+                                   • get_site_climate    (NASA POWER)
+                                   • plan_day / estimate_savings
                                    • compare_actions     (energy model)
                                    • get_controller_status
                                    • request_operator_approval
@@ -80,7 +82,7 @@ npx expo start            # phone: scan the QR code with Expo Go
                                    • get_plant_status / request_plant_approval (60-panel plant)
 ```
 
-- **Real external tools:** Open-Meteo (weather + dust, `src/tools/weather.ts`) and the MQTT broker that reaches the physical controller (`src/transport/mqtt.ts`). The Qwen 3 model runs on Cloudflare Workers AI, reached through our own server.
+- **Real external tools:** Open-Meteo (live forecast: weather + dust, `src/tools/weather.ts`), NASA POWER (live site history: sun, rain, heat, `src/tools/climate.ts`, through our server's `/api/climate`) and our Cloudflare device hub / MQTT broker that carries approved commands to the physical controller (`server/src/hub.ts`, `src/transport/`). The Qwen 3 model runs on Cloudflare Workers AI, reached through our own server.
 - **Decisions:** `src/agent.ts` computes expected power (PVWatts-style, temperature-corrected), residual loss against the clean baseline panel, and compares clean / tilt / wait by net energy over 24 h. It skips cleaning when rain is likely within 6 h or a dust peak is coming, and blocks motion in gusts above 45 km/h.
 - **Human approval:** every motion is a request that expires after 2 minutes. The ESP32 refuses commands without a valid, unexpired approval, during an emergency stop, or while busy.
 - **Evaluate:** after an approved action the app compares residual loss before and after, and the planner reports the result.
@@ -123,6 +125,7 @@ Hardware: one ESP32, two small 6 V panels (A = clean baseline, B = servo wiper +
 | `src/planner.ts` | Goal → steps → tools → approval → evaluation (Qwen 3 via our server, or built-in) |
 | `src/agent.ts`, `src/pv.ts` | Diagnosis and the energy decision model |
 | `src/tools/weather.ts` | Open-Meteo weather and dust tool |
+| `src/tools/climate.ts` | NASA POWER site history tool (sun, rain, heat, wind) |
 | `src/transport/` | Simulator and MQTT link |
 | `src/eval/` | Case model, 30 labelled cases, baselines, evaluation runner |
 | `src/plant.ts` | 60-panel / 3-group virtual plant with shared resources |
