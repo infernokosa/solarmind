@@ -39,6 +39,8 @@ for (let i = 0; i < 12; i++) {
   console.log(`\n[${at()}] ---- screen (Steps card) ----\n${mask(steps)}`);
   if (/waiting for your approval|Approve|Decision|القرار|الملخص|Summary/i.test(steps) && !(await page.getByText('Working…').count())) break;
 }
+const tabBox = await page.getByText('Settings', { exact: true }).last().boundingBox();
+console.log(`\ntab bar: Settings tab at y=${tabBox ? Math.round(tabBox.y) : 'missing'} of viewport height ${page.viewportSize().height}`);
 await page.screenshot({ path: 'live-e2e.png', fullPage: true });
 console.log(`\nscreenshot: live-e2e.png`);
 await browser.close();

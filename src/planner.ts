@@ -225,7 +225,10 @@ class Planner {
         this.step('update', 'Qwen 3 is over its free daily limit, so the Claude Haiku backup answers (same tools, same safety rules).');
       }
       this.messages.push({ role: 'assistant', content: msg.content as any });
-      for (const b of msg.content) if (b.type === 'text' && b.text.trim()) this.step(turn === 0 && msg.stop_reason === 'tool_use' ? 'plan' : 'answer', b.text.trim());
+      let wrote = false;
+      for (const b of msg.content) if (b.type === 'text' && b.text.trim()) { wrote = true; this.step(turn === 0 && msg.stop_reason === 'tool_use' ? 'plan' : 'answer', b.text.trim()); }
+      // a model may end a turn with no visible text (e.g. after thinking about small talk): never leave the operator without an answer
+      if (!wrote && msg.stop_reason !== 'tool_use') this.step('answer', aboutAnswer(/[\u0600-\u06FF]/.test(this.state.goal ?? '')));
       if (msg.stop_reason === 'refusal') {
         this.step('error', 'The model declined this request.');
         return;
@@ -275,9 +278,7 @@ class Planner {
   private async builtin(goal: string, ctx: { caseInput?: CaseInput } = {}) {
     const ar = /[؀-ۿ]/.test(goal);
     if (!ctx.caseInput && ABOUT_RE.test(goal)) {
-      this.step('answer', ar
-        ? 'أنا SolarMind، وكيل ذكاء اصطناعي بيعتني بألواح الطاقة الشمسية، من عمل فريق ROOTICE لمسابقة RoboCraft 2.0.0. بقرأ الحساسات والطقس، بقرّر إذا التنظيف أو تعديل الزاوية مفيد، وبطلب موافقتك قبل أي حركة. جرّب تسألني: "شو أحسن وقت أنظف اليوم؟"'
-        : 'I am SolarMind, an AI agent that looks after solar panels, built by Team ROOTICE for RoboCraft 2.0.0. I read the sensors and the weather, decide whether cleaning or re-tilting is worth it, and ask for your approval before anything moves. Try: "When is the best time to clean today?"');
+      this.step('answer', aboutAnswer(ar, SMALLTALK_RE.test(goal)));
       return;
     }
     if (ctx.caseInput) {
@@ -334,8 +335,18 @@ class Planner {
   }
 }
 
+/** Small talk ("how are you", thanks): a friendly line, then what SolarMind can do. */
+const SMALLTALK_RE = /(how are you|how's it going|thank|كيفك|كيف حالك|كيف الحال|شو أخبارك|شو اخبارك|شلونك|شكرا|شكراً|يسلمو|تسلم)/i;
+
+function aboutAnswer(ar: boolean, smallTalk = false) {
+  const hi = smallTalk ? (ar ? 'تمام الحمد لله، شكراً إنك سألت! ' : "I'm doing well, thanks for asking! ") : '';
+  return hi + (ar
+    ? 'أنا SolarMind، وكيل ذكاء اصطناعي بيعتني بألواح الطاقة الشمسية، من عمل فريق ROOTICE لمسابقة RoboCraft 2.0.0. بقرأ الحساسات والطقس، بقرّر إذا التنظيف أو تعديل الزاوية مفيد، وبطلب موافقتك قبل أي حركة. جرّب تسألني: "شو أحسن وقت أنظف اليوم؟"'
+    : 'I am SolarMind, an AI agent that looks after solar panels, built by Team ROOTICE for RoboCraft 2.0.0. I read the sensors and the weather, decide whether cleaning or re-tilting is worth it, and ask for your approval before anything moves. Try: "When is the best time to clean today?"');
+}
+
 /** Questions about the app itself: answered directly instead of running the rig tools. */
-const ABOUT_RE = /(who (made|built|created|are)|what are you|what is (this|solarmind)|your name|^(hi|hello|hey)\b|مين (عمل|سوّى|سوى|صمم|برمج|انت|إنت|أنت)|من (صنع|عمل|صمم|برمج|أنت)|شو (هذا|هاد|هاظ) (البرنامج|التطبيق)|شو اسمك|ما اسمك|^(مرحبا|هلا|السلام))/i;
+const ABOUT_RE = /(how are you|how's it going|^thanks?\b|كيفك|كيف حالك|كيف الحال|شو أخبارك|شو اخبارك|شلونك|^شكرا|^يسلمو|who (made|built|created|are)|what are you|what is (this|solarmind)|your name|^(hi|hello|hey)\b|مين (عمل|سوّى|سوى|صمم|برمج|انت|إنت|أنت)|من (صنع|عمل|صمم|برمج|أنت)|شو (هذا|هاد|هاظ) (البرنامج|التطبيق)|شو اسمك|ما اسمك|^(مرحبا|هلا|السلام))/i;
 
 async function callProxy(messages: Anthropic.MessageParam[]): Promise<Anthropic.Message> {
   const { plannerUrl, plannerToken } = engine.state.settings;

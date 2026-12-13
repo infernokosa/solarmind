@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -10,6 +10,15 @@ import { Overview } from './src/screens/Overview';
 import { Panels } from './src/screens/Panels';
 import { Agent } from './src/screens/Agent';
 import { Settings } from './src/screens/Settings';
+
+// Web on phones: size the app to the part of the screen that is really visible (100dvh), so the
+// browser's own address/tool bars (Safari, Chrome, in-app browsers) never cover the bottom tab bar.
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  const st = document.createElement('style');
+  st.textContent = 'html,body,#root{height:100%;height:100dvh;}body{position:fixed;inset:0;width:100%;overscroll-behavior:none;}';
+  document.head.appendChild(st);
+  document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=device-width, initial-scale=1, viewport-fit=cover');
+}
 import { Hardware } from './src/screens/Hardware';
 import { Test } from './src/screens/Test';
 import { Plant } from './src/screens/Plant';
