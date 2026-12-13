@@ -2,7 +2,7 @@
 
 SolarMind is an AI agent that looks after solar panels. It reads the panels' sensors, checks the live weather and dust forecast, decides whether cleaning or re-tilting is worth the energy, **asks a human to approve**, then moves a real brush or tilt servo and measures whether it helped.
 
-Built by **Team ROOTICE** for RoboCraft 2.0.0, Green Economy & Energy track (phase 2).
+Built by **Team ROOTICE** for RoboCraft 2.0.0, Green Economy & Energy track (Phase 2).
 
 > **بالعربي:** SolarMind وكيل ذكاء اصطناعي بيراقب الألواح الشمسية. بياخذ هدف منك، بيقسمه لخطوات، بيستخدم أدوات حقيقية (حساسات اللوح، توقعات الطقس والغبار من Open-Meteo، نموذج حساب الطاقة)، وبيوقف يستنى موافقتك قبل ما يحرّك أي إشي. بعد التنفيذ بيقيس النتيجة.
 
