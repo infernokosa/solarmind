@@ -1,7 +1,7 @@
 import type { Command, DeviceStatus, PanelId } from '../types';
 import type { Transport, TransportHandlers } from './types';
 
-export type CloudSource = 'mokxi' | 'wokwi' | 'real';
+export type CloudSource = 'mokxi' | 'real';
 
 export interface CloudConfig {
   server: string; // the SolarMind server, e.g. https://solarmind-planner.<you>.workers.dev
@@ -11,9 +11,9 @@ export interface CloudConfig {
 
 /**
  * Talks to the ESP32 through our own server (server/src/hub.ts) instead of an MQTT broker.
- * The ESP32 (on wokwi.com or the real rig) posts readings to /api/readings/<source>;
+ * The ESP32 (on app.mokxi.com or the real rig) posts readings to /api/readings/<source>;
  * the app polls /api/live/<source> and posts approved commands to /api/command/<source>.
- * Wokwi data is labelled simulated, the real rig's data measured.
+ * Mokxi data is labelled simulated, the real rig's data measured.
  */
 export class CloudTransport implements Transport {
   readonly kind = 'cloud' as const;
@@ -44,7 +44,7 @@ export class CloudTransport implements Transport {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const j = await res.json();
     this.failures = 0;
-    const label = this.cfg.source === 'real' ? 'Real ESP32' : `${this.cfg.source === 'mokxi' ? 'Mokxi' : 'Wokwi'} ESP32 (simulated)`;
+    const label = this.cfg.source === 'real' ? 'Real ESP32' : 'Mokxi ESP32 (simulated)';
     if (!j.online) {
       h.onLink('offline', j.lastSeen ? `${label} silent for ${Math.round((Date.now() - j.lastSeen) / 1000)} s` : `${label} has not sent anything yet`);
       return;

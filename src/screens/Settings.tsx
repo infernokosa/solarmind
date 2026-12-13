@@ -41,11 +41,10 @@ function Toggle({ value, onChange, label }: { value: boolean; onChange: (v: bool
   );
 }
 
-const SOURCES: { mode: AppSettings['mode']; source?: 'mokxi' | 'wokwi' | 'real'; label: string; hint: string }[] = [
+const SOURCES: { mode: AppSettings['mode']; source?: 'mokxi' | 'real'; label: string; hint: string }[] = [
   { mode: 'simulator', label: 'Built-in demo', hint: 'Simulated rig inside the app, with demo scenarios. Works offline.' },
   { mode: 'cloud', source: 'mokxi', label: 'Mokxi ESP32 (simulated)', hint: 'Only works while the team runs the ESP32 sketch on app.mokxi.com; otherwise it shows offline.' },
-  { mode: 'cloud', source: 'wokwi', label: 'Wokwi ESP32 (simulated)', hint: 'Only works while the ESP32 sketch runs on wokwi.com; otherwise it shows offline.' },
-  { mode: 'cloud', source: 'real', label: 'Physical ESP32 rig (not built for this prototype)', hint: 'For a future rig with real panels (same code as Wokwi). There is no physical rig online.' },
+  { mode: 'cloud', source: 'real', label: 'Physical ESP32 rig (not built for this prototype)', hint: 'For a future rig with real panels (same protocol as the Mokxi sketch). There is no physical rig online.' },
   { mode: 'mqtt', label: 'MQTT broker (advanced, future rig)', hint: 'Older path through HiveMQ for a future physical rig.' },
 ];
 
@@ -145,7 +144,7 @@ export function Settings() {
         ) : null}
         {devices && showHw ? (
           <Text style={[s.dim, { marginTop: 6 }]}>
-            Mokxi ESP32: {devices.mokxi?.online ? 'online' : devices.mokxi?.lastSeen ? `last seen ${Math.round((Date.now() - devices.mokxi.lastSeen) / 1000)} s ago` : 'never seen'} · Wokwi ESP32: {devices.wokwi?.online ? 'online' : devices.wokwi?.lastSeen ? `last seen ${Math.round((Date.now() - devices.wokwi.lastSeen) / 1000)} s ago` : 'never seen'} · Real ESP32: {devices.real?.online ? 'online' : devices.real?.lastSeen ? `last seen ${Math.round((Date.now() - devices.real.lastSeen) / 1000)} s ago` : 'never seen'}
+            Mokxi ESP32: {devices.mokxi?.online ? 'online' : devices.mokxi?.lastSeen ? `last seen ${Math.round((Date.now() - devices.mokxi.lastSeen) / 1000)} s ago` : 'never seen'} · Real ESP32: {devices.real?.online ? 'online' : devices.real?.lastSeen ? `last seen ${Math.round((Date.now() - devices.real.lastSeen) / 1000)} s ago` : 'never seen'}
           </Text>
         ) : null}
         {draft.mode === 'mqtt' || (draft.mode === 'cloud' && draft.cloudSource === 'real') ? (

@@ -8,22 +8,22 @@ A tiny Cloudflare Worker between the app and Qwen 3. It also serves the exported
 
 The app runs the agent loop and the tools itself; the server only makes one model call per step (`POST /v1/plan-step`). For Qwen it translates the app's messages to the Workers AI chat format and back, drops unknown tool names and strips the model's hidden reasoning.
 
-## Device hub (Wokwi and the real ESP32)
+## Device hub (Mokxi simulation, future ESP32 rig)
 
 The same Worker is also the link to the ESP32, so no MQTT broker is needed. A Durable Object (`src/hub.ts`, SQLite-backed, free plan) keeps the latest readings and ~20 min of history per source, and queues approved commands.
 
 | Route | Who | What |
 |---|---|---|
-| `POST /api/readings/<wokwi\|real>` | ESP32, every 2 s | `{device, panels:{A:{voltage,current,irradiance,moduleTemp,ambientTemp,dust,tilt}, B:{…}}, status:{state,progress,estop,reason?}}` → reply `{now, estop, cmd}` (cmd delivered once) |
+| `POST /api/readings/<mokxi\|real>` | ESP32, every 2 s | `{device, panels:{A:{voltage,current,irradiance,moduleTemp,ambientTemp,dust,tilt}, B:{…}}, status:{state,progress,estop,reason?}}` → reply `{now, estop, cmd}` (cmd delivered once) |
 | `GET /api/live/<source>` | app, every 1.5 s | latest sample, online flag, e-stop |
 | `GET /api/history/<source>?limit=N` | anyone | last N samples |
 | `GET /api/devices` | anyone | which sources are online |
 | `POST /api/command/<source>` | app (APP_TOKEN) | approved `{action: clean\|tilt, approvedAt, expiresAt}` or `{action:"stop"}` |
 | `POST /api/estop/<source>` | app (APP_TOKEN) | `{on:false}` releases the stop |
 
-`wokwi` data is shown in the app as **simulated**, `real` as **measured**. Optional secret `DEVICE_KEY`: the ESP32 must then send it as `X-Device-Key`.
+`mokxi` data is shown in the app as **simulated**, `real` as **measured**. Optional secret `DEVICE_KEY`: the ESP32 must then send it as `X-Device-Key`.
 
-Free-plan budget: one ESP32 posting every 2 s plus one open app is roughly 100k requests per day if left running 24 h, which is the daily free limit. Stop the Wokwi simulation when you are not using it.
+Free-plan budget: one ESP32 posting every 2 s plus one open app is roughly 100k requests per day if left running 24 h, which is the daily free limit. Stop the Mokxi simulation when you are not using it.
 
 ## Deploy (free Cloudflare account)
 

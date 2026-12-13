@@ -1,15 +1,14 @@
 # SolarMind demo rig (ESP32)
 
-Three sketches:
+Three sketches (the physical rig was not built for this prototype; its sketches are coded, not tested on hardware):
 
 | Folder | Runs on | Talks to |
 |---|---|---|
 | `mokxi/` | app.mokxi.com (same circuit as the team's Mokxi project: 2 solar parts, 2 INA219, tilt servo, MOSFET + brush motor, wind pot; virtual dust on Panel B) | SolarMind server, `SOURCE = "mokxi"` |
-| `wokwi/` | wokwi.com (simulated ESP32: knobs for sun and dust, DS18B20, 2 servos, e-stop) | SolarMind server, `SOURCE = "wokwi"` |
 | `solarmind_http/` | the real ESP32 rig | SolarMind server, `SOURCE = "real"` (**recommended**) |
 | `solarmind_proto/` | the real ESP32 rig | MQTT broker (older path) |
 
-The Wokwi and HTTP sketches share the same protocol and safety logic, so what works on Wokwi works on the rig. For the HTTP sketch the libraries are `ArduinoJson` (v7), `ESP32Servo`, `Adafruit INA219`, `BH1750`, `OneWire`, `DallasTemperature`, and you set `SERVER_URL`, `WIFI_SSID`, `WIFI_PASS`. It needs no NTP clock: the server's time comes with each reply.
+The Mokxi and HTTP sketches share the same protocol. For the HTTP sketch the libraries are `ArduinoJson` (v7), `ESP32Servo`, `Adafruit INA219`, `BH1750`, `OneWire`, `DallasTemperature`, and you set `SERVER_URL`, `WIFI_SSID`, `WIFI_PASS`. It needs no NTP clock: the server's time comes with each reply.
 
 ## Mokxi
 
@@ -19,16 +18,6 @@ The Wokwi and HTTP sketches share the same protocol and safety logic, so what wo
 4. App: Settings → Data source → **Mokxi ESP32 (simulated)**, or open `<server>/?source=mokxi`.
 
 The sketch joins Mokxi's built-in network (`Mokxi-Lab` / `breadboard`). Tested in Mokxi: it compiles, joins WiFi and posts readings (against Mokxi's local echo host).
-
-## Wokwi
-
-1. wokwi.com → New project → ESP32.
-2. Replace `sketch.ino` and `diagram.json` with the files in `wokwi/`, and add a file `libraries.txt` with the same content.
-3. Set `SERVER_URL` to your server, press ▶. The Serial Monitor prints one line every 2 s.
-4. In the app: Settings → Data source → **Wokwi ESP32 (simulated)** → Save (or open `<server>/?source=wokwi`).
-
-
-One ESP32 drives two small panels: **Panel A** is fixed and kept clean (the baseline), **Panel B** has a servo tilt (10–45°) and a servo wiper brush. The sketch talks to the app through a cloud MQTT broker, so it works from any network.
 
 ## Parts
 

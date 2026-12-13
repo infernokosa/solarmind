@@ -11,11 +11,11 @@
  *
  * Secrets / vars (wrangler secret put ...):
  *   APP_TOKEN          optional shared token; the app sends it as X-SolarMind-Token
- *   DEVICE_KEY         optional key the ESP32 (Wokwi or real) sends as X-Device-Key
+ *   DEVICE_KEY         optional key the ESP32 (Mokxi or real) sends as X-Device-Key
  *   LLM_URL, LLM_MODEL optional: an OpenAI-compatible server (Ollama: http://localhost:11434/v1, qwen3:8b)
  *
  * Device hub (Durable Object HUB, see hub.ts):
- *   POST /api/readings/<mokxi|wokwi|real>   ESP32 → server, every ~2 s; the reply carries any approved command
+ *   POST /api/readings/<mokxi|real>   ESP32 → server, every ~2 s; the reply carries any approved command
  *   GET  /api/live/<source>       latest readings + status (the app polls this)
  *   GET  /api/history/<source>    last ~20 min
  *   GET  /api/devices                 which sources are online

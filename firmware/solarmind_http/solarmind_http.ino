@@ -1,5 +1,5 @@
 /*
-  SolarMind real rig (ESP32): same protocol and same server as the Wokwi version, with real sensors.
+  SolarMind real rig (ESP32): same protocol and same server as the Mokxi version, with real sensors.
   Panel A = fixed clean baseline. Panel B = servo tilt + servo wiper brush.
   Sends readings every 2 s to SERVER_URL/api/readings/real; the reply carries approved commands.
 

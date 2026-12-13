@@ -67,7 +67,7 @@ function Shell() {
         <Text style={{ color: C.text, fontSize: 21, fontWeight: '800', flex: 1 }}>
           Solar<Text style={{ color: C.sun }}>Mind</Text>
         </Text>
-        <Pill text={`${link === 'online' ? '●' : '○'} ${mode === 'simulator' ? 'Demo' : mode === 'cloud' ? (cloudSource === 'real' ? 'Real rig' : cloudSource === 'mokxi' ? 'Mokxi (sim)' : 'Wokwi (sim)') : 'MQTT'}${link === 'online' ? '' : link === 'connecting' ? ' · connecting' : ' · offline'}`} color={link === 'online' ? C.good : link === 'connecting' ? C.warn : C.bad} />
+        <Pill text={`${link === 'online' ? '●' : '○'} ${mode === 'simulator' ? 'Demo' : mode === 'cloud' ? (cloudSource === 'real' ? 'Real rig' : 'Mokxi (sim)') : 'MQTT'}${link === 'online' ? '' : link === 'connecting' ? ' · connecting' : ' · offline'}`} color={link === 'online' ? C.good : link === 'connecting' ? C.warn : C.bad} />
       </View>
       <View style={{ flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
         {loaded ? <Screen key={tab} /> : null}

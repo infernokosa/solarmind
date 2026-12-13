@@ -13,8 +13,8 @@ import type { Analysis, DeviceStatus, LogEntry, PanelId, PhotoFrame, Proposal, S
 export interface Sample { ts: number; p: number; pExp: number; pExpRaw: number; r: number | null; dust: number; temp: number; irr: number }
 
 export interface Settings {
-  mode: 'simulator' | 'mqtt' | 'cloud'; // cloud = ESP32 (Wokwi or real) through our own server
-  cloudSource: CloudSource; // which ESP32 the cloud mode follows: 'wokwi' (simulated) or 'real'
+  mode: 'simulator' | 'mqtt' | 'cloud'; // cloud = ESP32 (Mokxi or real) through our own server
+  cloudSource: CloudSource; // which ESP32 the cloud mode follows: 'mokxi' (simulated) or 'real'
   mqtt: MqttConfig;
   plannerUrl: string; // SolarMind planner proxy (server/), which holds the AI model access
   plannerToken: string; // shared app token the proxy checks (APP_TOKEN)
@@ -157,7 +157,7 @@ class Engine {
     return s.mode === 'mqtt' || (s.mode === 'cloud' && s.cloudSource === 'real');
   }
 
-  /** Web only: a shared link like ?planner=https://…&token=… preconfigures the AI planner for judges; ?source=wokwi|real follows that ESP32. */
+  /** Web only: a shared link like ?planner=https://…&token=… preconfigures the AI planner for judges; ?source=mokxi|real follows that ESP32. */
   private applyLinkParams() {
     const loc = (globalThis as any).location;
     if (!loc?.search) return;
@@ -166,7 +166,7 @@ class Engine {
     if (planner && /^https:\/\//.test(planner)) this.updateSettings({ plannerUrl: planner, plannerToken: q.get('token') ?? this.state.settings.plannerToken });
     else if (q.get('token')) this.updateSettings({ plannerToken: q.get('token')! });
     const source = q.get('source');
-    if (source === 'mokxi' || source === 'wokwi' || source === 'real') this.updateSettings({ mode: 'cloud', cloudSource: source });
+    if (source === 'mokxi' || source === 'real') this.updateSettings({ mode: 'cloud', cloudSource: source });
     if (source === 'demo') this.updateSettings({ mode: 'simulator' });
     const wx = q.get('weather');
     if (wx === 'live' || wx === 'calm' || wx === 'rain' || wx === 'dust_storm' || wx === 'windy') this.updateSettings({ weatherMode: wx });
@@ -187,7 +187,7 @@ class Engine {
     if (s.mode === 'cloud' && !this.serverUrl()) this.addLog('safety', 'No SolarMind server set: Settings → SolarMind server → paste the URL');
     this.addLog('info',
       s.mode === 'mqtt' ? `Connecting to broker ${s.mqtt.url} (topics ${s.mqtt.prefix}/…)`
-      : s.mode === 'cloud' ? `Following the ${s.cloudSource === 'real' ? 'real ESP32 rig' : `${s.cloudSource === 'mokxi' ? 'Mokxi' : 'Wokwi'} simulated ESP32 (data labelled simulated)`} through ${this.serverUrl() || '(no server)'}`
+      : s.mode === 'cloud' ? `Following the ${s.cloudSource === 'real' ? 'real ESP32 rig' : `Mokxi simulated ESP32 (data labelled simulated)`} through ${this.serverUrl() || '(no server)'}`
       : 'Started the built-in simulated rig (all panel data labelled simulated)');
     this.transport.start({
       onLink: (link, linkDetail) => {

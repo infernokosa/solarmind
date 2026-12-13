@@ -104,7 +104,7 @@ Same problem, same track, same goal. Where the build differs from the phase-1 pl
 
 ## Future hardware: connect an ESP32 rig (coded, not used in this prototype)
 
-The ESP32 code, the server link and the Hardware tab are written, and the same sketch was run on the Wokwi simulator, but a physical rig with real panels was not built or fully tested for this prototype. In the app these options sit under **Settings → Data source → Future hardware link**.
+The ESP32 code, the server link and the Hardware tab are written, but a physical rig with real panels was not built or fully tested for this prototype. In the app these options sit under **Settings → Data source → Future hardware link**.
 
 
 Hardware: one ESP32, two small 6 V panels (A = clean baseline, B = servo wiper + servo tilt), 2 × INA219, BH1750, DS18B20, emergency-stop button. Wiring and flashing: [`firmware/README.md`](firmware/README.md).
@@ -149,8 +149,8 @@ Hardware: one ESP32, two small 6 V panels (A = clean baseline, B = servo wiper +
 | `src/plant.ts` | 60-panel / 3-group virtual plant with shared resources |
 | `src/screens/` | Overview, Panels, Agent, Test, 60 panels, Hardware, Settings |
 | `scripts/eval.ts` | `npm run eval` → `docs/EVAL.md` |
-| `server/` | Cloudflare Worker: Qwen 3 planner (Workers AI), device hub for Wokwi and the real ESP32 (`src/hub.ts`), serves the website + tests |
-| `firmware/` | ESP32 sketches: Wokwi simulation, real rig over HTTP, real rig over MQTT |
+| `server/` | Cloudflare Worker: Qwen 3 planner (Workers AI), device hub for the ESP32 (Mokxi simulation or a future rig) (`src/hub.ts`), serves the website + tests |
+| `firmware/` | ESP32 sketches: Mokxi simulation, future rig over HTTP or MQTT |
 
 ## License
 

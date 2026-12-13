@@ -9,23 +9,23 @@ const HUB = { idFromName: () => 'hub', get: () => ({ fetch: (r: Request) => obj.
 const env: any = { APP_TOKEN: 'app', DEVICE_KEY: 'dev', HUB };
 const req = (path: string, body?: unknown, h: Record<string, string> = {}) =>
   new Request('https://x' + path, body === undefined ? { headers: h } : { method: 'POST', headers: { 'Content-Type': 'application/json', ...h }, body: JSON.stringify(body) });
-const reading = { device: 'wokwi-esp32', panels: { A: { voltage: 5.9, current: 0.6, irradiance: 800, moduleTemp: 35, ambientTemp: 30, dust: 80, tilt: 28 }, B: { voltage: 5.5, current: 0.5, irradiance: 800, moduleTemp: 36, dust: 80, tilt: 18 } }, status: { state: 'idle', progress: 0, estop: false } };
+const reading = { device: 'mokxi-esp32', panels: { A: { voltage: 5.9, current: 0.6, irradiance: 800, moduleTemp: 35, ambientTemp: 30, dust: 80, tilt: 28 }, B: { voltage: 5.5, current: 0.5, irradiance: 800, moduleTemp: 36, dust: 80, tilt: 18 } }, status: { state: 'idle', progress: 0, estop: false } };
 
 (async () => {
-  let r = await handle(req('/api/readings/wokwi', reading), env);
+  let r = await handle(req('/api/readings/real', reading), env);
   assert.equal(r.status, 401, 'device key required');
-  r = await handle(req('/api/readings/wokwi', reading, { 'X-Device-Key': 'dev' }), env);
+  r = await handle(req('/api/readings/real', reading, { 'X-Device-Key': 'dev' }), env);
   assert.equal(r.status, 200);
   let j: any = await r.json();
   assert.equal(j.cmd, null);
   assert.equal(r.headers.get('Access-Control-Allow-Origin'), '*');
 
-  r = await handle(req('/api/live/wokwi'), env);
+  r = await handle(req('/api/live/real'), env);
   j = await r.json();
   assert.equal(j.online, true);
   assert.equal(j.latest.panels.B.voltage, 5.5);
   assert.equal(j.latest.panels.B.ambientTemp, 36, 'ambient falls back to module temp');
-  r = await handle(req('/api/live/real'), env);
+  r = await handle(req('/api/live/mokxi'), env);
   j = await r.json();
   assert.equal(j.online, false, 'sources are kept apart');
   r = await handle(req('/api/live/hack'), env);
@@ -33,32 +33,32 @@ const reading = { device: 'wokwi-esp32', panels: { A: { voltage: 5.9, current: 0
 
   const now = Date.now();
   const cmd = { id: 'p1', panel: 'B', action: 'clean', approvedAt: now, expiresAt: now + 60_000 };
-  r = await handle(req('/api/command/wokwi', cmd), env);
+  r = await handle(req('/api/command/real', cmd), env);
   assert.equal(r.status, 401, 'app token required for commands');
-  r = await handle(req('/api/command/wokwi', { ...cmd, expiresAt: now - 1 }, { 'X-SolarMind-Token': 'app' }), env);
+  r = await handle(req('/api/command/real', { ...cmd, expiresAt: now - 1 }, { 'X-SolarMind-Token': 'app' }), env);
   assert.equal(r.status, 409, 'expired approval refused');
-  r = await handle(req('/api/command/wokwi', cmd, { 'X-SolarMind-Token': 'app' }), env);
+  r = await handle(req('/api/command/real', cmd, { 'X-SolarMind-Token': 'app' }), env);
   assert.equal(r.status, 200);
-  r = await handle(req('/api/readings/wokwi', reading, { 'X-Device-Key': 'dev' }), env);
+  r = await handle(req('/api/readings/real', reading, { 'X-Device-Key': 'dev' }), env);
   j = await r.json();
   assert.equal(j.cmd.action, 'clean', 'command delivered with the next reading');
-  r = await handle(req('/api/readings/wokwi', reading, { 'X-Device-Key': 'dev' }), env);
+  r = await handle(req('/api/readings/real', reading, { 'X-Device-Key': 'dev' }), env);
   j = await r.json();
   assert.equal(j.cmd, null, 'delivered only once');
 
-  r = await handle(req('/api/command/wokwi', { action: 'stop' }, { 'X-SolarMind-Token': 'app' }), env);
-  r = await handle(req('/api/command/wokwi', cmd, { 'X-SolarMind-Token': 'app' }), env);
+  r = await handle(req('/api/command/real', { action: 'stop' }, { 'X-SolarMind-Token': 'app' }), env);
+  r = await handle(req('/api/command/real', cmd, { 'X-SolarMind-Token': 'app' }), env);
   assert.equal(r.status, 409, 'no commands during e-stop');
-  r = await handle(req('/api/readings/wokwi', reading, { 'X-Device-Key': 'dev' }), env);
+  r = await handle(req('/api/readings/real', reading, { 'X-Device-Key': 'dev' }), env);
   j = await r.json();
   assert.equal(j.estop, true);
-  await handle(req('/api/estop/wokwi', { on: false }, { 'X-SolarMind-Token': 'app' }), env);
+  await handle(req('/api/estop/real', { on: false }, { 'X-SolarMind-Token': 'app' }), env);
   r = await handle(req('/api/devices'), env);
   j = await r.json();
-  assert.equal(j.wokwi.estop, false);
+  assert.equal(j.real.estop, false);
   assert.ok(mem.get('state'), 'state persisted');
 
-  r = await handle(req('/api/history/wokwi?limit=2'), env);
+  r = await handle(req('/api/history/real?limit=2'), env);
   j = await r.json();
   assert.equal(j.samples.length, 2);
   console.log('hub tests passed');

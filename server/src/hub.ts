@@ -3,18 +3,17 @@
  * and hands approved commands to the ESP32.
  *
  *   source "mokxi" = the ESP32 simulated on app.mokxi.com (simulated data, labelled so)
- *   source "wokwi" = the ESP32 simulated on wokwi.com (simulated data, labelled so)
- *   source "real"  = the physical ESP32 rig (measured data)
+ *  *   source "real"  = the physical ESP32 rig (measured data)
  *
- * Both send the SAME JSON to the same endpoint, so moving from Wokwi to real hardware changes one line
+ * Both send the SAME JSON to the same endpoint, so moving from the simulation to real hardware changes one line
  * in the sketch (SOURCE). The device makes one request every ~2 s: it posts its readings and the reply
  * carries any command waiting for it, so it needs no open port, no MQTT broker and no NTP clock.
  *
  * Storage: kept in memory while the object is awake; a snapshot is written at most every 30 s
  * (Workers Free allows 100k SQLite row writes a day), commands are written at once.
  */
-export type Source = 'mokxi' | 'wokwi' | 'real';
-export const SOURCES: Source[] = ['mokxi', 'wokwi', 'real'];
+export type Source = 'mokxi' | 'real';
+export const SOURCES: Source[] = ['mokxi', 'real'];
 /** Mokxi Free allows ~50 requests a day, so that sketch posts every 15 s; the others every ~2 s. */
 export const onlineWindow = (src: Source) => (src === 'mokxi' ? 45_000 : 8000);
 
@@ -51,7 +50,6 @@ export function cleanPanel(p: any): PanelReading | undefined {
 export class Hub {
   private s: Record<Source, SourceState> = {
     mokxi: { lastSeen: 0, seq: 0, history: [], estop: false },
-    wokwi: { lastSeen: 0, seq: 0, history: [], estop: false },
     real: { lastSeen: 0, seq: 0, history: [], estop: false },
   };
   private loaded = false;
@@ -159,7 +157,7 @@ export async function hubFetch(hub: Hub, req: Request): Promise<Response> {
   const [, , kind, srcRaw] = url.pathname.split('/'); // /api/<kind>/<source>
   if (kind === 'devices') return json(await hub.devices());
   const src = srcRaw as Source;
-  if (!SOURCES.includes(src)) return json({ error: 'source must be mokxi, wokwi or real' }, 400);
+  if (!SOURCES.includes(src)) return json({ error: 'source must be mokxi or real' }, 400);
   let body: any = undefined;
   if (req.method === 'POST') {
     const raw = await req.text();
