@@ -38,7 +38,7 @@ A background rule loop (every 2 s) runs the same model and safety checks, so the
 - Options compared by net energy over 24 h: gain from cleaning (r minus 2 % model error), gain from tilting to the 28° optimum, minus the motor energy; "wait" is always an option.
 - Weather rules: skip cleaning if rain ≥ 60 % within 6 h, or if a dust peak > 150 µg/m³ is coming; block all motion if gusts > 45 km/h.
 
-**Same model family as phase 1, hosted:** phase 1 planned Qwen3 + LangGraph + Ollama. We kept Qwen 3, but run it on Cloudflare Workers AI instead of a local Ollama, because a system that works only on our own machine is not accepted; the judges' link works from anywhere with no key on the phone. The agent loop (plan → tools → approval pause → evaluation) is written directly in `src/planner.ts` instead of LangGraph, so we control exactly where it stops for a human. The same server can run Claude Haiku instead (one setting, same prompt, tools and loop).
+**Same model family as phase 1, hosted:** phase 1 planned Qwen3 + LangGraph + Ollama. We kept Qwen 3, but run it on Cloudflare Workers AI instead of a local Ollama, because a system that works only on our own machine is not accepted; the judges' link works from anywhere with no key on the phone. The agent loop (plan → tools → approval pause → evaluation) is written directly in `src/planner.ts` instead of LangGraph, so we control exactly where it stops for a human. If Qwen fails or its free daily allowance runs out, the server hands the step to a Claude Haiku backup (same prompt, tools and loop) and the app shows that the backup answered.
 
 ## 4. Safety (deterministic, outside the model)
 

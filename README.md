@@ -99,7 +99,7 @@ Hardware: one ESP32, two small 6 V panels (A = clean baseline, B = servo wiper +
 
 ## AI planner server
 
-`server/` is a Cloudflare Worker that runs the planner on **Qwen 3** (`@cf/qwen/qwen3.8-27b`, Cloudflare Workers AI, no API key needed), fixes the system prompt and the tool list, checks an app token, and serves the web app from the same address. The same code can run Claude Haiku instead (`LLM` setting). Setup: [`server/README.md`](server/README.md).
+`server/` is a Cloudflare Worker that runs the planner on **Qwen 3** (`@cf/qwen/qwen3.8-27b`, Cloudflare Workers AI, no API key needed), fixes the system prompt and the tool list, checks an app token, and serves the web app from the same address. If Qwen fails or its free daily allowance runs out, the step goes to a Claude Haiku backup server (same prompt, tools and safety rules) and the app says so. Setup: [`server/README.md`](server/README.md).
 
 ## Documents
 

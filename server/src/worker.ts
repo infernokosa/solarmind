@@ -30,6 +30,7 @@ export interface Env {
   LLM?: string; // 'qwen' → Qwen 3 on Cloudflare Workers AI (binding AI); otherwise Claude
   AI?: AiBinding;
   QWEN_EFFORT?: string; // low | medium | xhigh (default low)
+  CLAUDE?: { fetch(req: Request): Promise<Response> }; // service binding to the Claude worker: backup when Qwen fails
   APP_TOKEN?: string;
   ASSETS?: { fetch: (req: Request) => Promise<Response> }; // the exported web app (../dist), if deployed with it
   DEVICE_KEY?: string;
@@ -37,6 +38,10 @@ export interface Env {
 }
 
 const MODEL = 'claude-haiku-5-5';
+
+/** After Qwen reports its daily free limit, skip it until the next UTC midnight (when Cloudflare resets it). */
+let qwenPausedUntil = 0;
+const nextUtcMidnight = () => { const d = new Date(); d.setUTCHours(24, 0, 0, 0); return d.getTime(); };
 const MAX_BODY = 200_000; // bytes
 const MAX_MESSAGES = 40;
 
@@ -51,7 +56,7 @@ export async function handle(req: Request, env: Env, client?: Anthropic): Promis
   const url = new URL(req.url);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   const qwen = env.LLM === 'qwen';
-  if (req.method === 'GET' && url.pathname === '/health') return json({ ok: true, model: qwen ? QWEN_MODEL : MODEL, keyConfigured: qwen ? !!env.AI : !!env.ANTHROPIC_API_KEY, hub: !!env.HUB, tokenRequired: !!env.APP_TOKEN });
+  if (req.method === 'GET' && url.pathname === '/health') return json({ ok: true, model: qwen ? QWEN_MODEL : MODEL, keyConfigured: qwen ? !!env.AI : !!env.ANTHROPIC_API_KEY, hub: !!env.HUB, tokenRequired: !!env.APP_TOKEN, ...(qwen ? { backup: env.CLAUDE ? MODEL : null, qwenPaused: Date.now() < qwenPausedUntil } : {}) });
   if (url.pathname.startsWith('/api/')) return hubRoute(req, url, env);
   if (req.method !== 'POST' || url.pathname !== '/v1/plan-step') {
     if (env.ASSETS && req.method === 'GET') return env.ASSETS.fetch(req); // serve the web app
@@ -73,11 +78,23 @@ export async function handle(req: Request, env: Env, client?: Anthropic): Promis
   if (messages.some((m) => m?.role !== 'user' && m?.role !== 'assistant')) return json({ error: 'only user and assistant messages are accepted' }, 400);
 
   if (qwen) {
+    // Claude backup through the service binding: same app token, same prompt and tools on that server
+    const backup = async (why: string) => {
+      const res = await env.CLAUDE!.fetch(new Request('https://claude.internal/v1/plan-step', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SolarMind-Token': env.APP_TOKEN ?? '' }, body: raw }));
+      const out = new Response(res.body, res);
+      for (const [k, v] of Object.entries(cors)) out.headers.set(k, v);
+      out.headers.set('X-SolarMind-Backup', why);
+      return out;
+    };
+    if (env.CLAUDE && Date.now() < qwenPausedUntil) return backup('qwen-daily-limit');
     try {
       return json(await qwenStep(env.AI!, messages as any, env.QWEN_EFFORT || undefined));
     } catch (e) {
       const m = String((e as Error)?.message ?? e);
-      if (/4006|neurons|daily|quota|limit/i.test(m)) return json({ error: 'Qwen daily free limit reached, try again later' }, 429);
+      const quota = /4006|neurons|daily|quota|limit/i.test(m);
+      if (quota) qwenPausedUntil = nextUtcMidnight();
+      if (env.CLAUDE) return backup(quota ? 'qwen-daily-limit' : 'qwen-error');
+      if (quota) return json({ error: 'Qwen daily free limit reached, try again later' }, 429);
       return json({ error: `Qwen (Workers AI) error: ${m.slice(0, 200)}` }, 502);
     }
   }

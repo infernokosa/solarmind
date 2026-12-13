@@ -48,7 +48,7 @@ Open the server URL: the app finds the planner on the same server by itself (Age
 
 - Give judges `https://<server>/?planner=https://<server>&token=<APP_TOKEN>` so the token is filled in.
 - On the phone app (Expo Go): **Settings → SolarMind server** → paste the URL (and token) → **Save**.
-- If the model is unreachable or the daily allowance is used up, the app says so and the built-in planner continues with the same tools.
+- If Qwen fails or its daily allowance is used up, the Qwen worker passes the step to the Claude worker through the `CLAUDE` service binding (same app token) until the next UTC midnight; the app shows "Claude Haiku (backup)". Without the binding, or if both fail, the built-in planner continues with the same tools.
 
 Rotate `APP_TOKEN` after the competition.
 

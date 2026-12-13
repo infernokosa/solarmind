@@ -180,7 +180,7 @@ class Planner {
     try {
       const h = await (await fetch(`${url.replace(/\/$/, '')}/health`)).json();
       const m = String(h?.model ?? '');
-      this.set({ model: /qwen/i.test(m) ? 'Qwen 3' : /claude/i.test(m) ? 'Claude Haiku' : m || undefined });
+      this.set({ model: /qwen/i.test(m) ? (h?.qwenPaused && h?.backup ? 'Claude Haiku (backup)' : 'Qwen 3') : /claude/i.test(m) ? 'Claude Haiku' : m || undefined });
     } catch {}
   }
 
@@ -220,6 +220,10 @@ class Planner {
   private async loop() {
     for (let turn = 0; turn < MAX_TURNS; turn++) {
       const msg = await callProxy(this.messages);
+      if (this.state.model === 'Qwen 3' && /claude/i.test(String((msg as any).model ?? ''))) {
+        this.set({ model: 'Claude Haiku (backup)' });
+        this.step('update', 'Qwen 3 is over its free daily limit, so the Claude Haiku backup answers (same tools, same safety rules).');
+      }
       this.messages.push({ role: 'assistant', content: msg.content as any });
       for (const b of msg.content) if (b.type === 'text' && b.text.trim()) this.step(turn === 0 && msg.stop_reason === 'tool_use' ? 'plan' : 'answer', b.text.trim());
       if (msg.stop_reason === 'refusal') {

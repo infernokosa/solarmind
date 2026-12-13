@@ -24,3 +24,9 @@ class_name = "HubObject"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["HubObject"]
+
+# Backup: when Qwen fails or its free daily allowance is used up, the request goes to the Claude worker
+# (same account, same APP_TOKEN). Remove this block to run Qwen only.
+[[services]]
+binding = "CLAUDE"
+service = "solarmind-planner"

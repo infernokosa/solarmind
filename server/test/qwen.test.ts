@@ -65,5 +65,24 @@ const post = (body: unknown) => new Request('https://x/v1/plan-step', { method: 
   env.AI.run = async () => { throw new Error('4006: you have used up your daily free allocation of 10,000 neurons'); };
   r = await handle(post({ messages: history }), env);
   assert.equal(r.status, 429);
+
+  // 7. Claude backup through the service binding when Qwen hits its daily limit
+  let backupCalls = 0;
+  let backupToken = '';
+  env.CLAUDE = { fetch: async (req: Request) => { backupCalls++; backupToken = req.headers.get('X-SolarMind-Token') ?? ''; return new Response(JSON.stringify({ model: 'claude-haiku-5-5', content: [{ type: 'text', text: 'backup' }], stop_reason: 'end_turn' }), { headers: { 'Content-Type': 'application/json' } }); } };
+  r = await handle(post({ messages: history }), env);
+  assert.equal(r.status, 200);
+  assert.equal(((await r.json()) as any).model, 'claude-haiku-5-5');
+  assert.equal(r.headers.get('X-SolarMind-Backup'), 'qwen-daily-limit');
+  assert.equal(backupToken, 'secret');
+  // paused: the next call goes straight to the backup without trying Qwen
+  let qwenTried = false;
+  env.AI.run = async () => { qwenTried = true; return { choices: [{ message: { content: 'q' } }] }; };
+  r = await handle(post({ messages: history }), env);
+  assert.equal(qwenTried, false);
+  assert.equal(backupCalls, 2);
+  const h2: any = await (await handle(new Request('https://x/health'), env)).json();
+  assert.equal(h2.qwenPaused, true);
+  assert.equal(h2.backup, 'claude-haiku-5-5');
   console.log('qwen tests passed');
 })();
