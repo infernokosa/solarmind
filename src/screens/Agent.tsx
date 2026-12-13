@@ -70,7 +70,7 @@ export function Agent() {
         <Text style={[s.dim, { marginTop: 8 }]}>
           {claude
             ? `${pl.model ?? 'The AI model'} splits the goal into steps, calls the tools (panel sensors, Open-Meteo, the engineering model) and stops at your approval before anything moves.`
-            : 'No planner server set (Settings → AI planner), so the built-in planner runs the same tools in a fixed order.'}
+            : 'The AI planner is off on this device: open the app from the full judge link (it includes the access key). Until then the built-in planner answers with the same tools.'}
         </Text>
       </Card>
 

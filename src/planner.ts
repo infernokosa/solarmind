@@ -281,6 +281,12 @@ class Planner {
       this.step('answer', aboutAnswer(ar, SMALLTALK_RE.test(goal)));
       return;
     }
+    if (!ctx.caseInput && !ON_TOPIC_RE.test(goal)) {
+      this.step('answer', ar
+        ? 'هذا السؤال برّا اختصاصي 🙂 أنا SolarMind، متخصص بصيانة ألواح الطاقة الشمسية: بفحص الألواح، بقرّر إذا التنظيف أو تعديل الزاوية مفيد، وبخطط لأحسن وقت حسب الطقس. جرّب تسألني: "هل لوح B بحاجة تنظيف اليوم؟"'
+        : 'That is outside my specialty 🙂 I am SolarMind, specialised in solar panel maintenance: I check the panels, decide whether cleaning or re-tilting is worth it, and plan the best time from the weather. Try: "Does Panel B need cleaning today?"');
+      return;
+    }
     if (ctx.caseInput) {
       this.step('plan', ar ? '1. تشغيل نموذج القرار على الحالة الجديدة\n2. شرح القرار والخيارات' : '1. Run the decision model on the new case\n2. Explain the decision and the options');
       const r = await runTool('evaluate_case', ctx.caseInput);
@@ -334,6 +340,9 @@ class Planner {
     this.set({ steps: [], goal: undefined, waitingOn: undefined });
   }
 }
+
+/** Goals the built-in planner can work on; anything else gets a polite "outside my specialty". */
+const ON_TOPIC_RE = /(panel|solar|pv\b|clean|tilt|angle|dust|dirt|soil|weather|rain|wind|gust|cloud|sun|energy|power|output|watt|kwh|plant|group|robot|sensor|hot ?spot|temperature|heat|inverter|battery|approve|approval|safe|stop|status|forecast|today|tomorrow|when|best time|case|lux|irradian|لوح|الواح|ألواح|شمس|طاقة|تنظيف|نظف|نظّف|زاوية|ميل|إمالة|امالة|غبار|غبرة|تراب|وسخ|أوساخ|طقس|مطر|ريح|رياح|هوا|هواء|غيم|إنتاج|انتاج|كهرب|واط|محطة|مجموع|روبوت|حساس|ساخن|حرارة|بطارية|انفرتر|موافقة|أمان|امان|آمن|وقف|توقف|حالة|وضع|اليوم|بكرا|بكره|إمتى|امتى|متى|وقت|خطة|خطه|فحص|افحص|شو لازم|قرار)/i;
 
 /** Small talk ("how are you", thanks): a friendly line, then what SolarMind can do. */
 const SMALLTALK_RE = /(how are you|how's it going|thank|كيفك|كيف حالك|كيف الحال|شو أخبارك|شو اخبارك|شلونك|شكرا|شكراً|يسلمو|تسلم)/i;
