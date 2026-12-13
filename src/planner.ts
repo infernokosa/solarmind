@@ -95,7 +95,8 @@ async function runTool(name: string, input: any): Promise<{ text: string; isErro
       if (action !== 'clean' && action !== 'tilt' && action !== 'inspect') return { text: 'action must be clean, tilt or inspect', isError: true };
       const r = engine.requestAction(action, { targetTilt: typeof input.target_tilt === 'number' ? input.target_tilt : undefined, reason: String(input.reason ?? '').slice(0, 400), origin: 'planner' });
       if (typeof r === 'string') return { text: `Not queued: ${r}`, isError: true };
-      return { text: `Approval requested (id ${r.id}): "${r.title}". The operator has 2 minutes to approve or reject in the app. Nothing has moved. Stop here and summarise; you will get an update when it finishes.`, proposalId: r.id };
+      const card = `The approval card shows: expected gain ${r.expectedGainWh.toFixed(1)} Wh over 24 h, action energy ${r.interventionWh} Wh, net ${r.netWh >= 0 ? '+' : ''}${r.netWh.toFixed(1)} Wh, confidence ${Math.round(r.confidence * 100)}%. Use these numbers in your answer.`;
+      return { text: `Approval requested (id ${r.id}): "${r.title}". ${card} The operator has 2 minutes to approve or reject in the app. Nothing has moved. Stop here and summarise; you will get an update when it finishes.`, proposalId: r.id };
     }
     case 'evaluate_case': {
       const c: CaseInput = { ...DEFAULT_CASE, rainInHours: null, dustPeak: null, dustPeakInHours: null };
