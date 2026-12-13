@@ -73,8 +73,8 @@ function Shell() {
       <View style={{ borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.card }}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
           {TABS.map((t) => (
-            <Pressable key={t.id} onPress={() => setTab(t.id)} style={{ flexGrow: 1, minWidth: 64, alignItems: 'center', paddingVertical: 12, paddingHorizontal: 6 }}>
-              <Text style={{ color: tab === t.id ? C.sun : C.dim, fontWeight: '700', fontSize: 12 }}>
+            <Pressable key={t.id} onPress={() => setTab(t.id)} style={{ flexGrow: 1, minWidth: 48, alignItems: 'center', paddingVertical: 12, paddingHorizontal: 3 }}>
+              <Text numberOfLines={1} style={{ color: tab === t.id ? C.sun : C.dim, fontWeight: '700', fontSize: 11 }}>
                 {t.label}
                 {t.id === 'agent' && pending ? ` (${pending})` : ''}
               </Text>
