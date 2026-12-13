@@ -33,3 +33,10 @@ console.log(`\n[3] ${r.status} stop=${r.body.stop_reason}\n  ${show(r.body)}`);
 // 4. Off-topic: a short friendly answer, no tools.
 r = await step([{ role: 'user', content: 'مين عمل هذا البرنامج؟' }]);
 console.log(`\n[4] ${r.status} stop=${r.body.stop_reason}\n  ${show(r.body)}`);
+
+// 5. Claude backup path (forced): should answer with model claude-haiku-5-5 on the Qwen server.
+if (/qwen/i.test(health.model ?? '')) {
+  const r5 = await fetch(`${base}/v1/plan-step`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SolarMind-Token': token, 'X-SolarMind-Test-Backup': '1' }, body: JSON.stringify({ messages: [{ role: 'user', content: 'مين عمل هذا البرنامج؟' }] }) });
+  const b5 = await r5.json().catch(() => ({}));
+  console.log(`\n[5 backup] ${r5.status} model=${b5.model} backup=${r5.headers.get('X-SolarMind-Backup')}\n  ${show(b5)}`);
+}

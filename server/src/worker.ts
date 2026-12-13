@@ -48,7 +48,8 @@ const MAX_MESSAGES = 40;
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, X-SolarMind-Token, X-Device-Key',
+  'Access-Control-Allow-Headers': 'Content-Type, X-SolarMind-Token, X-Device-Key, X-SolarMind-Test-Backup',
+  'Access-Control-Expose-Headers': 'X-SolarMind-Backup',
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...cors } });
 
@@ -87,6 +88,7 @@ export async function handle(req: Request, env: Env, client?: Anthropic): Promis
       return out;
     };
     if (env.CLAUDE && Date.now() < qwenPausedUntil) return backup('qwen-daily-limit');
+    if (env.CLAUDE && req.headers.get('X-SolarMind-Test-Backup') === '1') return backup('test'); // token already checked: lets us verify the backup path live
     try {
       return json(await qwenStep(env.AI!, messages as any, env.QWEN_EFFORT || undefined));
     } catch (e) {
