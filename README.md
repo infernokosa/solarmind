@@ -100,9 +100,12 @@ Same problem, same track, same goal. Where the build differs from the phase-1 pl
 | pvlib | PVWatts equations in `src/pv.ts`, checked against pvlib (`scripts/pvlib_check.py`) | Runs in the browser; same numbers as pvlib |
 | NOAA GFS via Open-Meteo, NASA POWER | Same: Open-Meteo's GFS API (live) and NASA POWER (live tool + 2025 hourly record) | |
 | SQLite history and action log | SQLite-backed Cloudflare Durable Object for readings and commands, plus the app's audit log | |
-| Two 5 W lab panels, ESP32, MQTT | Firmware, MQTT topics and the Hardware tab are ready (below); the public demo uses simulated panels, labelled "simulated" | The judges' link must work without our rig |
+| Two 5 W lab panels, ESP32, MQTT | Not built: the ESP32 firmware, server link, MQTT topics and Hardware tab are coded (below) but not tested on a physical rig; the demo uses the built-in simulated rig, labelled "simulated" | Time; the judges' link also has to work without a rig |
 
-## Connect the real rig
+## Future hardware: connect an ESP32 rig (coded, not used in this prototype)
+
+The ESP32 code, the server link and the Hardware tab are written, and the same sketch was run on the Wokwi simulator, but a physical rig with real panels was not built or fully tested for this prototype. In the app these options sit under **Settings → Data source → Future hardware link**.
+
 
 Hardware: one ESP32, two small 6 V panels (A = clean baseline, B = servo wiper + servo tilt), 2 × INA219, BH1750, DS18B20, emergency-stop button. Wiring and flashing: [`firmware/README.md`](firmware/README.md).
 

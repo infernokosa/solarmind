@@ -10,7 +10,7 @@
 | Planner | Qwen 3 (`@cf/qwen/qwen3.8-27b`) on Cloudflare Workers AI behind our Worker, or Qwen 3 locally through Ollama | Turns a goal into steps and tool calls |
 | Weather tools | NOAA GFS forecast via Open-Meteo + air-quality API (next 24 h); NASA POWER daily history (rain last 35 days; sun same season last year) and 2025 hourly record (yield check) | Rain, wind, irradiance, surface dust for the site; NASA POWER gives 4.88 kWh/kWp/day vs the 5 assumed |
 | Controller link | MQTT over TLS (HiveMQ Cloud) | Telemetry up, approved commands down |
-| Rig | ESP32, 2 × 6 V panels, INA219 × 2, BH1750, DS18B20, 2 servos, e-stop | Panel A baseline; Panel B brush + tilt |
+| Rig (coded, not built) | ESP32, 2 × 6 V panels, INA219 × 2, BH1750, DS18B20, 2 servos, e-stop | Panel A baseline; Panel B brush + tilt |
 
 ## 2. Agent loop
 
@@ -57,8 +57,8 @@ A background rule loop (every 2 s) runs the same model and safety checks, so the
 ## 6. Running it
 
 - **Judges:** one Cloudflare Worker link serves the web app and the planner; it runs the full agent with simulated panel data (labelled) and the real Open-Meteo tool; the judge link and the open link both run the Qwen 3 planner (the open link within a small daily share; when Qwen's free allowance runs out, the built-in planner answers); demo scenarios inject dust, clouds, hot spots, faults and link loss.
-- **Rig:** the same app in "Real hardware" mode; the Hardware tab shows a bring-up checklist, raw MQTT messages, calibration and motion tests.
+- **Rig:** not built; the ESP32 firmware, server link and Hardware tab are coded but untested on real panels ("Future hardware link" in the app).
 
 ## 7. Limits
 
-The BH1750 is a rough irradiance proxy (calibration factor compensates); panels run on a fixed resistor, not at maximum power point; energy numbers for the 33 kWp plant are scaled illustrations, not measurements; the demo TLS link does not verify the broker certificate.
+All demo panel data is simulated and labelled. The BH1750 is a rough irradiance proxy (calibration factor compensates); panels run on a fixed resistor, not at maximum power point; energy numbers for the 33 kWp plant are scaled illustrations, not measurements; the demo TLS link does not verify the broker certificate.

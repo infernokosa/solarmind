@@ -43,10 +43,10 @@ function Toggle({ value, onChange, label }: { value: boolean; onChange: (v: bool
 
 const SOURCES: { mode: AppSettings['mode']; source?: 'mokxi' | 'wokwi' | 'real'; label: string; hint: string }[] = [
   { mode: 'simulator', label: 'Built-in demo', hint: 'Simulated rig inside the app, with demo scenarios. Works offline.' },
-  { mode: 'cloud', source: 'mokxi', label: 'Mokxi ESP32 (simulated)', hint: 'The ESP32 running on app.mokxi.com sends readings to our server.' },
-  { mode: 'cloud', source: 'wokwi', label: 'Wokwi ESP32 (simulated)', hint: 'The ESP32 running on wokwi.com sends readings to our server.' },
-  { mode: 'cloud', source: 'real', label: 'Real ESP32 rig', hint: 'The physical rig sends readings to our server (same code as Wokwi).' },
-  { mode: 'mqtt', label: 'Real rig via MQTT broker (advanced)', hint: 'Older path through HiveMQ. Not needed if you use our server.' },
+  { mode: 'cloud', source: 'mokxi', label: 'Mokxi ESP32 (simulated)', hint: 'Only works while the team runs the ESP32 sketch on app.mokxi.com; otherwise it shows offline.' },
+  { mode: 'cloud', source: 'wokwi', label: 'Wokwi ESP32 (simulated)', hint: 'Only works while the ESP32 sketch runs on wokwi.com; otherwise it shows offline.' },
+  { mode: 'cloud', source: 'real', label: 'Physical ESP32 rig (not built for this prototype)', hint: 'For a future rig with real panels (same code as Wokwi). There is no physical rig online.' },
+  { mode: 'mqtt', label: 'MQTT broker (advanced, future rig)', hint: 'Older path through HiveMQ for a future physical rig.' },
 ];
 
 function useDevices() {
@@ -72,6 +72,7 @@ export function Settings() {
   const st = useEngine((x) => x);
   const devices = useDevices();
   const [draft, setDraft] = useState<AppSettings>(st.settings);
+  const [showHw, setShowHw] = useState(st.settings.mode !== 'simulator');
   const [saved, setSaved] = useState('');
   // Number fields are kept as text while typing.
   const [nums, setNums] = useState({
@@ -120,22 +121,29 @@ export function Settings() {
       </Card>
 
       <Card title="Data source">
-        {SOURCES.map((o) => {
+        <Text style={[s.dim, { marginBottom: 8 }]}>This prototype runs on the built-in demo rig (simulated, labelled so). The weather (NOAA GFS via Open-Meteo), NASA POWER and the Qwen 3 planner are live.</Text>
+        {SOURCES.filter((o, i) => i === 0 || showHw).map((o, i) => {
           const on = draft.mode === o.mode && (o.mode !== 'cloud' || draft.cloudSource === o.source);
           return (
+            <React.Fragment key={o.label}>
+            {i === 1 ? <Text style={[s.cardTitle, { marginTop: 10, marginBottom: 6 }]}>Future hardware link (coded, not used in this prototype)</Text> : null}
             <Pressable key={o.label} onPress={() => setDraft({ ...draft, mode: o.mode, cloudSource: o.source ?? draft.cloudSource })}
               style={{ padding: 10, borderRadius: 10, marginBottom: 6, borderWidth: 1, borderColor: on ? C.sun : C.line, backgroundColor: on ? C.sun + '18' : 'transparent' }}>
               <Text style={{ color: on ? C.sun : C.text, fontWeight: '700' }}>{o.label}</Text>
               <Text style={s.dim}>{o.hint}</Text>
             </Pressable>
+            </React.Fragment>
           );
         })}
+        <Pressable onPress={() => setShowHw(!showHw)} style={{ paddingVertical: 8 }}>
+          <Text style={[s.dim, { color: C.info }]}>{showHw ? 'Hide the future hardware link ▲' : 'Show the future hardware link (ESP32 code, not used in this prototype) ▼'}</Text>
+        </Pressable>
         {draft.mode === 'cloud' ? (
           <Text style={[s.dim, { marginTop: 4 }]}>
             Uses the SolarMind server below{!draft.plannerUrl.trim() && engine.serverUrl() ? ` (now: ${engine.serverUrl()})` : ''}. The ESP32 sketch must have SOURCE = "{draft.cloudSource}" and the same server address.
           </Text>
         ) : null}
-        {devices ? (
+        {devices && showHw ? (
           <Text style={[s.dim, { marginTop: 6 }]}>
             Mokxi ESP32: {devices.mokxi?.online ? 'online' : devices.mokxi?.lastSeen ? `last seen ${Math.round((Date.now() - devices.mokxi.lastSeen) / 1000)} s ago` : 'never seen'} · Wokwi ESP32: {devices.wokwi?.online ? 'online' : devices.wokwi?.lastSeen ? `last seen ${Math.round((Date.now() - devices.wokwi.lastSeen) / 1000)} s ago` : 'never seen'} · Real ESP32: {devices.real?.online ? 'online' : devices.real?.lastSeen ? `last seen ${Math.round((Date.now() - devices.real.lastSeen) / 1000)} s ago` : 'never seen'}
           </Text>

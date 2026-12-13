@@ -57,8 +57,8 @@ export function Hardware() {
     <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 30 }}>
       {!mqtt ? (
         <Card style={{ borderColor: C.info }}>
-          <Text style={[s.cardTitle, { color: C.info }]}>Simulator mode</Text>
-          <Text style={s.body}>This tab tests the ESP32. Go to Settings → Data source → Wokwi ESP32 or Real ESP32 rig, then Save. The checks below fill in as the ESP32 talks.</Text>
+          <Text style={[s.cardTitle, { color: C.info }]}>Future hardware link (not used in this prototype)</Text>
+          <Text style={s.body}>The demo runs on the built-in simulated rig, so this tab stays empty. It is the bring-up page for an ESP32 (on Wokwi, or a future rig with real panels): the ESP32 code is written, but a physical rig was not built or fully tested for this prototype.</Text>
         </Card>
       ) : null}
 
