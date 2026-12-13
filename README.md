@@ -9,7 +9,7 @@ Built by **Team ROOTICE** for RoboCraft 2.0.0, Green Economy & Energy track (pha
 ## Try it in 2 minutes (no hardware needed)
 
 1. Open the web app: **https://solarmind-planner.solarmind-planner.workers.dev** (or run it locally, below).
-   This public link runs the built-in planner (same tools, same approval point). The judge link in our submission form also turns on the Qwen 3 planner.
+   This public link runs the AI planner (Qwen 3, with a Claude Haiku backup) within a shared daily allowance; after that it falls back to the built-in planner (same tools, same approval point). The judge link in our submission form skips the allowance.
 2. **Agent** tab → pick an example goal, e.g. `هل لوح B بحاجة تنظيف اليوم؟`, press **Run**.
 3. Watch the steps: the plan, each tool call (tap one to see the data it returned), then the **approval point**.
 4. Press **Approve** on the request card. The simulated rig moves, and the agent reports the measured result.
@@ -28,6 +28,8 @@ Ready-made goals to try:
 | `لوح B عليه غبار 20% والمطر جاي بعد 3 ساعات، شو بتعمل؟` | Calls `evaluate_case` on that new situation: waits, because the rain will clean it for free. |
 | `Panel at 9°, gusts 55 km/h. Should we tilt?` | `evaluate_case` → safe stop: wind above the 45 km/h limit. |
 | `رتّب مجموعات المحطة الثلاث حسب الأولوية` | Calls `get_plant_status`: hot-spot group first (crew), then the dirtiest group gets the robot, the next one is queued. |
+| `قديش رح اوفر؟` / `How much money will I save?` | Calls `estimate_savings`: energy, JOD and CO₂ recovered per day and per week, labelled as estimates. |
+| `كيف اعمل منسف؟` (off topic) | Says politely that it is outside its specialty, and offers what it can do. |
 
 Ready-made cases for the **Test** tab (type them in, or tap a preset):
 
@@ -51,6 +53,8 @@ Ready-made cases for the **Test** tab (type them in, or tap a preset):
 | Same agent without the forecast tool | 25/30 | 2 |
 | Fixed weekly cleaning schedule | 11/30 | 4 |
 | Threshold (clean below 85 % output) | 10/30 | 6 |
+
+Judge-question bank: 38 likely questions (panel, savings, what-if cases, plant, how it works, off-topic) in `scripts/questions.json`; run `node server/scripts/questions.mjs <server-url>` against a live server. Last run: 38/38 on both servers.
 
 The panel data in the web demo is **simulated** and labelled so. The weather/dust forecast and the AI planner are real.
 

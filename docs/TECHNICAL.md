@@ -24,6 +24,7 @@
    - `request_operator_approval`: queues one action; **the run pauses here**.
    - `evaluate_case`: runs the same diagnosis and decision on a situation the judge describes (any light, dirt, dust, tilt, forecast or fault), and says what a fixed schedule and a threshold would do.
    - `get_plant_status` / `request_plant_approval`: the 60-panel plant (section 5).
+   - `plan_day` / `estimate_savings`: the best hour to clean or tilt in the next 24 h, and the energy, JOD and CO₂ a cleaning recovers.
 4. **Approve**: the operator sees the reason, energy numbers and safety state, and approves or rejects within 2 minutes.
 5. **Execute**: the app publishes `{action, approvedAt, expiresAt}`; the ESP32 re-checks approval, e-stop and busy state, then moves the servo.
 6. **Evaluate**: the app compares residual loss before/after on matched conditions; the planner is told the outcome and reports it.
