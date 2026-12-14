@@ -39,9 +39,10 @@ async function step(messages: any[]) {
     const r = await fetch(`${base}/v1/plan-step`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SolarMind-Token': token }, body: JSON.stringify({ messages }) });
     const b: any = await r.json().catch(() => ({}));
     if (r.ok) return b;
-    if (r.status === 429) throw new Error('QWEN_LIMIT'); // Qwen's free daily allowance is used up: stop and report the cases that ran
-    if (attempt >= 2) throw new Error(`server ${r.status}: ${b?.error ?? ''}`);
-    await new Promise((res) => setTimeout(res, 3000));
+    if (r.status === 429 && b?.limit === 'qwen-daily') { console.log(`server: ${b.error}${b.detail ? ` | ${b.detail}` : ''}`); throw new Error('QWEN_LIMIT'); } // daily allowance used up: stop and report the cases that ran
+    if (attempt >= 4) throw new Error(`server ${r.status}: ${b?.error ?? ''}${b?.detail ? ` | ${b.detail}` : ''}`);
+    console.log(`  retry after ${r.status}: ${b?.error ?? ''}${b?.detail ? ` | ${b.detail}` : ''}`);
+    await new Promise((res) => setTimeout(res, 5000 * (attempt + 1)));
   }
 }
 

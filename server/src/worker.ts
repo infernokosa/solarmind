@@ -54,7 +54,7 @@ const publicLimit = (env: Env) => Math.max(0, Math.min(2000, Number(env.PUBLIC_D
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...cors } });
 const modelName = (env: Env) => (env.LLM_URL ? `${env.LLM_MODEL || 'qwen3:8b'} (Ollama)` : QWEN_MODEL);
 /** The app reads `limit` and lets its built-in planner answer (same tools, same safety rules). */
-const qwenLimit = () => json({ error: 'Qwen 3 free daily limit reached (resets 00:00 UTC)', limit: 'qwen-daily' }, 429);
+const qwenLimit = (detail?: string) => json({ error: 'Qwen 3 free daily limit reached (resets 00:00 UTC)', limit: 'qwen-daily', ...(detail ? { detail } : {}) }, 429);
 
 export async function handle(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
@@ -100,10 +100,12 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     return json(await qwenStep(env.AI!, messages, env.QWEN_EFFORT || undefined));
   } catch (e) {
     const m = String((e as Error)?.message ?? e);
-    if (/4006|neurons|daily|quota|limit/i.test(m)) {
+    // only the real daily-allowance error pauses Qwen until midnight; a short rate limit or busy model is retried by the app
+    if (/4006|neurons/i.test(m)) {
       qwenPausedUntil = nextUtcMidnight();
-      return qwenLimit();
+      return qwenLimit(m.slice(0, 200));
     }
+    if (/rate|limit|capacity|overloaded|busy|429|3040/i.test(m)) return json({ error: 'Qwen (Workers AI) is busy, try again in a moment', detail: m.slice(0, 200) }, 503);
     return json({ error: `Qwen (Workers AI) error: ${m.slice(0, 200)}` }, 502);
   }
 }

@@ -88,6 +88,13 @@ const post = (body: unknown) => new Request('https://x/v1/plan-step', { method: 
   assert.equal(r.status, 429);
   assert.equal(((await r.json()) as any).limit, 'public');
 
+  // 8b. a short rate limit is NOT the daily allowance: 503 (the app retries), Qwen is not paused
+  env.AI.run = async () => { throw new Error('3040: Capacity temporarily exceeded, please try again'); };
+  r = await handle(post({ messages: history }), env);
+  assert.equal(r.status, 503);
+  assert.match(((await r.json()) as any).detail, /Capacity/);
+  assert.equal(((await (await handle(new Request('https://x/health'), env)).json()) as any).qwenPaused, false);
+
   // 9. local Qwen 3 through Ollama (OpenAI-compatible): same prompt and tools, no Workers AI
   let seenUrl = '', seenBody: any;
   const realFetch = globalThis.fetch;
