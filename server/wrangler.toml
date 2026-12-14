@@ -7,7 +7,10 @@ compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
-PUBLIC_DAILY_STEPS = "150"  # Qwen planner steps per day for visitors without the access key (keeps the free allowance for the judge link)
+PUBLIC_DAILY_STEPS = "40"  # Qwen planner steps per day for visitors without the access key (keeps the free allowance for the judge link)
+# Qwen3 30B-A3B: same Qwen3 family as the phase-1 plan, ~9x fewer neurons per token than qwen3.8-27b,
+# so the 10k free neurons a day cover many more questions. Remove this line to use qwen3.8-27b.
+QWEN_MODEL = "@cf/qwen/qwen3-30b-a3b-fp8"
 
 [ai]
 binding = "AI"

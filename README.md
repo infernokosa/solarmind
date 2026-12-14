@@ -123,7 +123,7 @@ Hardware: one ESP32, two small 6 V panels (A = clean baseline, B = servo wiper +
 
 ## AI planner server
 
-`server/` is a Cloudflare Worker that runs the planner on **Qwen 3** (`@cf/qwen/qwen3.8-27b`, Cloudflare Workers AI, no API key needed), fixes the system prompt and the tool list, checks an app token, and serves the web app from the same address. It can also run Qwen 3 on your own computer through Ollama (`npm run local:ollama`). When Qwen's free daily allowance runs out, the app's built-in planner answers with the same tools and says so. Setup: [`server/README.md`](server/README.md).
+`server/` is a Cloudflare Worker that runs the planner on **Qwen 3** (Qwen3 30B-A3B, `@cf/qwen/qwen3-30b-a3b-fp8`, Cloudflare Workers AI, no API key needed), fixes the system prompt and the tool list, checks an app token, and serves the web app from the same address. It can also run Qwen 3 on your own computer through Ollama (`npm run local:ollama`). When Qwen's free daily allowance runs out, the app's built-in planner answers with the same tools and says so. Setup: [`server/README.md`](server/README.md).
 
 ## Documents
 

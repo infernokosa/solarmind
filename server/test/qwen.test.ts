@@ -95,6 +95,22 @@ const post = (body: unknown) => new Request('https://x/v1/plan-step', { method: 
   assert.match(((await r.json()) as any).detail, /Capacity/);
   assert.equal(((await (await handle(new Request('https://x/health'), env)).json()) as any).qwenPaused, false);
 
+  // 8c. the cheaper Qwen3 30B-A3B: no reasoning_effort, fast mode (/no_think), model name reported
+  resetPause();
+  let smallModel = '', smallInput: any;
+  env.AI.run = async (m: string, input: any) => { smallModel = m; smallInput = input; return { choices: [{ message: { content: '<think></think>تمام' }, finish_reason: 'stop' }] }; };
+  env.QWEN_MODEL = '@cf/qwen/qwen3-30b-a3b-fp8';
+  r = await handle(post({ messages: history }), env);
+  assert.equal(r.status, 200);
+  assert.equal(smallModel, '@cf/qwen/qwen3-30b-a3b-fp8');
+  assert.equal(smallInput.reasoning_effort, undefined);
+  assert.ok(smallInput.messages[0].content.endsWith('/no_think'));
+  const sb: any = await r.json();
+  assert.equal(sb.model, '@cf/qwen/qwen3-30b-a3b-fp8');
+  assert.equal(sb.content[0].text, 'تمام');
+  assert.equal(((await (await handle(new Request('https://x/health'), env)).json()) as any).model, '@cf/qwen/qwen3-30b-a3b-fp8');
+  delete env.QWEN_MODEL;
+
   // 9. local Qwen 3 through Ollama (OpenAI-compatible): same prompt and tools, no Workers AI
   let seenUrl = '', seenBody: any;
   const realFetch = globalThis.fetch;

@@ -7,6 +7,10 @@
 import { SYSTEM, TOOLS } from './spec';
 
 export const QWEN_MODEL = '@cf/qwen/qwen3.8-27b';
+/** Qwen3 30B-A3B (mixture of experts): about 9× fewer Workers AI neurons per token, so the free daily allowance lasts far longer. */
+export const QWEN_SMALL = '@cf/qwen/qwen3-30b-a3b-fp8';
+/** Models that take reasoning_effort; the others are Qwen3 hybrid models switched to fast mode with /no_think. */
+const HAS_EFFORT = (m: string) => /qwen3\.8/.test(m);
 
 export interface AiBinding {
   run(model: string, input: Record<string, unknown>): Promise<any>;
@@ -29,11 +33,11 @@ const textOf = (c: unknown): string => {
 };
 
 /** App messages → OpenAI-style messages (system first). */
-export function toOpenAI(messages: InMsg[]): OaMsg[] {
+export function toOpenAI(messages: InMsg[], noThink = false): OaMsg[] {
   const first = messages.find((m) => m.role === 'user' && typeof m.content === 'string');
   const arabic = /[\u0600-\u06FF]/.test(String(first?.content ?? ''));
   const lang = arabic ? '\n- The operator wrote in Arabic: write the plan and the answer in clear Arabic.' : '\n- The operator wrote in English: write the plan and the answer in English only, even if tool results contain Arabic.';
-  const out: OaMsg[] = [{ role: 'system', content: SYSTEM + QWEN_RULES + lang }];
+  const out: OaMsg[] = [{ role: 'system', content: SYSTEM + QWEN_RULES + lang + (noThink ? '\n/no_think' : '') }];
   const names = new Map<string, string>(); // tool_use id → tool name
   for (const m of messages) {
     if (typeof m.content === 'string') {
@@ -128,15 +132,16 @@ export function fromOpenAI(res: any, model = QWEN_MODEL) {
 /** Workers AI defaults this model to the slowest reasoning level (xhigh); planning steps need far less. */
 export const QWEN_EFFORT = 'low';
 
-export async function qwenStep(ai: AiBinding, messages: InMsg[], effort: string = QWEN_EFFORT) {
-  const res = await ai.run(QWEN_MODEL, {
-    messages: toOpenAI(messages),
+export async function qwenStep(ai: AiBinding, messages: InMsg[], effort: string = QWEN_EFFORT, model: string = QWEN_MODEL) {
+  const effortOk = HAS_EFFORT(model);
+  const res = await ai.run(model, {
+    messages: toOpenAI(messages, !effortOk),
     tools: QWEN_TOOLS,
     max_tokens: 2000,
     temperature: 0.2,
-    reasoning_effort: effort,
+    ...(effortOk ? { reasoning_effort: effort } : {}),
   });
-  return fromOpenAI(res);
+  return fromOpenAI(res, model);
 }
 
 /** Same step on an OpenAI-compatible server, e.g. Qwen 3 on the team's computer through Ollama. */

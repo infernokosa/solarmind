@@ -2,7 +2,7 @@
 
 A tiny Cloudflare Worker between the app and Qwen 3. It also serves the exported web app, so **one link** gives judges the app with the AI planner and live Open-Meteo data working. It:
 
-- runs the planner on **Qwen 3**: `@cf/qwen/qwen3.8-27b` on Cloudflare Workers AI for the hosted link (no API key, free daily allowance), or Qwen 3 on your own computer through **Ollama** (`wrangler.ollama.toml`), as in the phase-1 proposal. There is no other model: when Qwen's daily allowance is used up, the server says so and the app's built-in planner answers with the same tools and safety rules,
+- runs the planner on **Qwen 3**: Qwen3 30B-A3B (`@cf/qwen/qwen3-30b-a3b-fp8`, set by `QWEN_MODEL` in `wrangler.toml`; `@cf/qwen/qwen3.8-27b` without it) on Cloudflare Workers AI for the hosted link (no API key, free daily allowance), or Qwen 3 on your own computer through **Ollama** (`wrangler.ollama.toml`), as in the phase-1 proposal. There is no other model: when Qwen's daily allowance is used up, the server says so and the app's built-in planner answers with the same tools and safety rules,
 - fixes the system prompt and the tool list (`src/spec.ts`), so the model can only be used for SolarMind planning,
 - checks a shared app token (`X-SolarMind-Token`), limits request size and message count.
 
@@ -39,13 +39,13 @@ node scripts/smoke.mjs https://solarmind-qwen.<you>.workers.dev   # quick live c
 node scripts/loop.mjs  https://solarmind-qwen.<you>.workers.dev   # 5 full agent runs
 ```
 
-Check: `/health` → `{"ok":true,"model":"@cf/qwen/qwen3.8-27b","keyConfigured":true,...}`.
+Check: `/health` → `{"ok":true,"model":"@cf/qwen/qwen3-30b-a3b-fp8","keyConfigured":true,...}`.
 
 Open the server URL: the app finds the planner on the same server by itself (the Ask AI tab shows "Qwen 3"), once the device has the app token.
 
 - Give judges `https://<server>/?planner=https://<server>&token=<APP_TOKEN>` so the token is filled in.
 - On the phone app (Expo Go): **Settings → SolarMind server** → paste the URL (and token) → **Save**.
-- Without the token, a small shared allowance (`PUBLIC_DAILY_STEPS`, 30 steps per visitor) uses Qwen 3 too.
+- Without the token, a small shared allowance (`PUBLIC_DAILY_STEPS` = 40 a day, 10 steps per visitor) uses Qwen 3 too.
 - When Qwen's free daily allowance (10k neurons, resets 00:00 UTC) is used up, the server answers `429 {limit:"qwen-daily"}` until the next UTC midnight; the app says so and its built-in planner continues with the same tools, approval point and safety rules (the badge shows "Built-in planner").
 
 Rotate `APP_TOKEN` after the competition.

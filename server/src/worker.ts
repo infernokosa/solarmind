@@ -32,6 +32,7 @@ export interface Env {
   LLM_MODEL?: string; // model name on that server (default qwen3:8b)
   PUBLIC_DAILY_STEPS?: string; // planner steps per day allowed without the app token (shared), 0/unset = token only
   QWEN_EFFORT?: string; // low | medium | xhigh (default low)
+  QWEN_MODEL?: string; // Workers AI model id (default @cf/qwen/qwen3.8-27b; wrangler.toml sets the cheaper Qwen3 30B-A3B)
   APP_TOKEN?: string;
   ASSETS?: { fetch: (req: Request) => Promise<Response> }; // the exported web app (../dist), if deployed with it
   DEVICE_KEY?: string;
@@ -52,7 +53,7 @@ const cors = {
 };
 const publicLimit = (env: Env) => Math.max(0, Math.min(2000, Number(env.PUBLIC_DAILY_STEPS ?? 0) || 0));
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...cors } });
-const modelName = (env: Env) => (env.LLM_URL ? `${env.LLM_MODEL || 'qwen3:8b'} (Ollama)` : QWEN_MODEL);
+const modelName = (env: Env) => (env.LLM_URL ? `${env.LLM_MODEL || 'qwen3:8b'} (Ollama)` : env.QWEN_MODEL || QWEN_MODEL);
 /** The app reads `limit` and lets its built-in planner answer (same tools, same safety rules). */
 const qwenLimit = (detail?: string) => json({ error: 'Qwen 3 free daily limit reached (resets 00:00 UTC)', limit: 'qwen-daily', ...(detail ? { detail } : {}) }, 429);
 
@@ -71,7 +72,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     // no (or wrong) token: allowed only within the small public daily allowance
     if (!publicLimit(env) || !env.HUB) return json({ error: 'bad app token' }, 401);
     const stub = env.HUB.get(env.HUB.idFromName('hub'));
-    const q = await stub.fetch(new Request('https://hub/internal/quota', { method: 'POST', body: JSON.stringify({ ip: req.headers.get('CF-Connecting-IP') ?? '?', total: publicLimit(env), perIp: 30 }) }));
+    const q = await stub.fetch(new Request('https://hub/internal/quota', { method: 'POST', body: JSON.stringify({ ip: req.headers.get('CF-Connecting-IP') ?? '?', total: publicLimit(env), perIp: 10 }) }));
     const qj = (await q.json().catch(() => ({ ok: false }))) as { ok?: boolean };
     if (!qj.ok) return json({ error: 'public daily limit reached: open the judge link with the access key', limit: 'public' }, 429);
   }
@@ -97,7 +98,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
   }
   if (Date.now() < qwenPausedUntil) return qwenLimit();
   try {
-    return json(await qwenStep(env.AI!, messages, env.QWEN_EFFORT || undefined));
+    return json(await qwenStep(env.AI!, messages, env.QWEN_EFFORT || undefined, env.QWEN_MODEL || undefined));
   } catch (e) {
     const m = String((e as Error)?.message ?? e);
     // only the real daily-allowance error pauses Qwen until midnight; a short rate limit or busy model is retried by the app

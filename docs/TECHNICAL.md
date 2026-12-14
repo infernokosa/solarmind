@@ -7,7 +7,7 @@
 | Part | Technology | Role |
 |---|---|---|
 | App | Expo / React Native (Android, iPhone, web) | Agent loop, tools, decisions, approvals, audit log |
-| Planner | Qwen 3 (`@cf/qwen/qwen3.8-27b`) on Cloudflare Workers AI behind our Worker, or Qwen 3 locally through Ollama | Turns a goal into steps and tool calls |
+| Planner | Qwen3 30B-A3B (`@cf/qwen/qwen3-30b-a3b-fp8`) on Cloudflare Workers AI behind our Worker, or Qwen 3 locally through Ollama | Turns a goal into steps and tool calls |
 | Weather tools | NOAA GFS forecast via Open-Meteo + air-quality API (next 24 h); NASA POWER daily history (rain last 35 days; sun same season last year) and 2025 hourly record (yield check) | Rain, wind, irradiance, surface dust for the site; NASA POWER gives 4.88 kWh/kWp/day vs the 5 assumed |
 | Controller link | MQTT over TLS (HiveMQ Cloud) | Telemetry up, approved commands down |
 | Rig (coded, not built) | ESP32, 2 × 6 V panels, INA219 × 2, BH1750, DS18B20, 2 servos, e-stop | Panel A baseline; Panel B brush + tilt |
