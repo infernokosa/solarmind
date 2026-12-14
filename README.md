@@ -136,6 +136,7 @@ streamlit run dashboard/app.py          # http://localhost:8501
 
 ## Documents
 
+- [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md): how to use and run everything (links, tour, dashboard, Ollama, troubleshooting)
 - [`docs/TECHNICAL.md`](docs/TECHNICAL.md) ([PDF, 2 pages](docs/TECHNICAL.pdf)): technical description
 - [`docs/DATA.md`](docs/DATA.md): data sources (simulated + open data, no personal data)
 - [`docs/EVAL.md`](docs/EVAL.md): the 30-case evaluation against two baselines
