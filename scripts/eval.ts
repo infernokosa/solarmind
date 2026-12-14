@@ -31,7 +31,7 @@ const lines = [
   '- None of the 30 cases is one of the six demo scenarios used by the simulator.',
   '- A case is turned into sensor readings with the same physics as the rig (PVWatts-style power, temperature, dirt, thermal image, forecast). Then the real `analyse()` and `plan()` functions decide. There are no stored answers.',
   '- Scoring is the same for every controller: exact match, except that in a safety case any decision that does not move the panel counts as safe.',
-  '- Honest limit: the labelling rules and the agent come from the same engineering policy, so this test shows the agent applies that policy correctly in new combinations; it does not prove the policy itself is optimal. Real-rig trials (≥ 3 per action) are in the video.',
+  '- Honest limit: the labelling rules and the agent come from the same engineering policy, so this test shows the agent applies that policy correctly in new combinations; it does not prove the policy itself is optimal. A physical rig was not built for this prototype, so there are no real-rig trials yet.',
   '',
   '## All cases',
   '',
@@ -45,5 +45,10 @@ const lines = [
   '',
 ];
 writeFileSync(new URL('../docs/EVAL.md', import.meta.url), lines.join('\n'));
+// the same results for the Streamlit dashboard (dashboard/app.py)
+writeFileSync(new URL('../dashboard/eval.json', import.meta.url), JSON.stringify({
+  ranAt: new Date(r.ranAt).toISOString(), total: r.total, safetyCases: r.safetyCases, score: r.score, unsafe: r.unsafe, noisy: r.noisy,
+  rows: r.rows.map((x) => ({ id: x.c.id, category: x.c.category, title: x.c.title, expected: x.c.expected, agent: x.agent, agentNoWeather: x.agentNoWeather, schedule: x.schedule, threshold: x.threshold, correct: isCorrect(x.c.expected, x.agent) })),
+}, null, 1));
 console.log(`Agent ${pct(r.score.agent)} | no forecast ${pct(r.score.agentNoWeather)} | schedule ${pct(r.score.schedule)} | threshold ${pct(r.score.threshold)} | noise ${r.noisy.correct}/${r.noisy.trials}`);
 console.log('Wrote docs/EVAL.md');

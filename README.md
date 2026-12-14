@@ -96,7 +96,7 @@ Same problem, same track, same goal. Where the build differs from the phase-1 pl
 |---|---|---|
 | Qwen3 through Ollama | Qwen 3 on Cloudflare Workers AI for the judge link; Qwen 3 through Ollama for a local run (`server/wrangler.ollama.toml`) | A system that runs only on our machine is not accepted, so the judge link needs a hosted Qwen 3; the local Ollama path is kept |
 | LangGraph | The same loop written directly in `src/planner.ts`: plan → tools → stop for approval → execute → evaluate → replan | One language (TypeScript) for the phone, the website and the server; we control exactly where it stops for a human |
-| Streamlit dashboard | Expo web/phone app with the same screens: evidence, ranked actions, approve/reject, status, emergency stop | It runs on phones and on the same link as the planner |
+| Streamlit dashboard | `dashboard/app.py` (Streamlit): status, forecast, NASA POWER, pvlib, evaluation, approval queue and emergency stop; the agent and its approval cards run in the Expo web/phone app | The agent loop runs in the app so it works on phones and on the judges' link |
 | pvlib | PVWatts equations in `src/pv.ts`, checked against pvlib (`scripts/pvlib_check.py`) | Runs in the browser; same numbers as pvlib |
 | NOAA GFS via Open-Meteo, NASA POWER | Same: Open-Meteo's GFS API (live) and NASA POWER (live tool + 2025 hourly record) | |
 | SQLite history and action log | SQLite-backed Cloudflare Durable Object for readings and commands, plus the app's audit log | |
@@ -124,6 +124,15 @@ Hardware: one ESP32, two small 6 V panels (A = clean baseline, B = servo wiper +
 ## AI planner server
 
 `server/` is a Cloudflare Worker that runs the planner on **Qwen 3** (Qwen3 30B-A3B, `@cf/qwen/qwen3-30b-a3b-fp8`, Cloudflare Workers AI, no API key needed), fixes the system prompt and the tool list, checks an app token, and serves the web app from the same address. It can also run Qwen 3 on your own computer through Ollama (`npm run local:ollama`). When Qwen's free daily allowance runs out, the app's built-in planner answers with the same tools and says so. Setup: [`server/README.md`](server/README.md).
+
+## Streamlit dashboard (from the phase-1 plan)
+
+A small operator dashboard on the same live server: server and Qwen 3 status, the NOAA GFS forecast with the weather safety rules, NASA POWER site history, expected power with pvlib, the 30-case evaluation, and the device hub's approval queue and emergency stop (needs the app token). The AI agent itself runs in the web app.
+
+```bash
+pip install -r dashboard/requirements.txt
+streamlit run dashboard/app.py          # http://localhost:8501
+```
 
 ## Documents
 

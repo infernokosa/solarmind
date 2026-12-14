@@ -40,7 +40,7 @@ A background rule loop (every 2 s) runs the same model and safety checks, so the
 - Options compared by net energy over 24 h: gain from cleaning (r minus 2 % model error), gain from tilting to the 28° optimum, minus the motor energy; "wait" is always an option.
 - Weather rules: skip cleaning if rain ≥ 60 % within 6 h, or if a dust peak > 150 µg/m³ is coming; block all motion if gusts > 45 km/h.
 
-**Phase 1 plan vs this build:** same problem, track and goal. Qwen 3 runs on Cloudflare Workers AI for the judge link (a system that runs only on our machine is not accepted) and through Ollama locally (`server/wrangler.ollama.toml`). The loop is written in `src/planner.ts` instead of LangGraph, so we control where it stops for a human; the Expo app replaces Streamlit so it works on phones; the PVWatts equations match pvlib exactly (`docs/PVLIB-CHECK.md`). No other AI model: when Qwen's free daily allowance runs out, the built-in planner answers and says so.
+**Phase 1 plan vs this build:** same problem, track and goal. Qwen 3 runs on Cloudflare Workers AI for the judge link (a system that runs only on our machine is not accepted) and through Ollama locally (`server/wrangler.ollama.toml`). The loop is written in `src/planner.ts` instead of LangGraph, so we control where it stops for a human; a Streamlit dashboard (`dashboard/app.py`) adds status and e-stop views, while the agent runs in the Expo app (phones too); the PVWatts equations match pvlib exactly (`docs/PVLIB-CHECK.md`). No other AI model: when Qwen's free daily allowance runs out, the built-in planner answers and says so.
 
 ## 4. Safety (deterministic, outside the model)
 
@@ -61,4 +61,4 @@ A background rule loop (every 2 s) runs the same model and safety checks, so the
 
 ## 7. Limits
 
-All demo panel data is simulated and labelled. The BH1750 is a rough irradiance proxy (calibration factor compensates); panels run on a fixed resistor, not at maximum power point; energy numbers for the 33 kWp plant are scaled illustrations, not measurements; the demo TLS link does not verify the broker certificate.
+All demo panel data is simulated and labelled. The BH1750 is a rough irradiance proxy (calibration factor compensates); panels run on a fixed resistor, not at maximum power point; energy numbers for the 33 kWp plant are scaled illustrations, not measurements.

@@ -1,0 +1,355 @@
+{
+ "ranAt": "2026-12-14T04:55:38.667Z",
+ "total": 30,
+ "safetyCases": 6,
+ "score": {
+  "agent": 30,
+  "agentNoWeather": 25,
+  "schedule": 11,
+  "threshold": 10
+ },
+ "unsafe": {
+  "agent": 0,
+  "agentNoWeather": 2,
+  "schedule": 4,
+  "threshold": 6
+ },
+ "noisy": {
+  "trials": 90,
+  "correct": 90,
+  "noisePct": 2,
+  "flipped": []
+ },
+ "rows": [
+  {
+   "id": "S1",
+   "category": "Soiling",
+   "title": "Panel B 15 % dirty, dusty air",
+   "expected": "clean",
+   "agent": "clean",
+   "agentNoWeather": "clean",
+   "schedule": "wait",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "S2",
+   "category": "Soiling",
+   "title": "Both panels dirty after a dust storm",
+   "expected": "clean",
+   "agent": "clean",
+   "agentNoWeather": "clean",
+   "schedule": "clean",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "S3",
+   "category": "Soiling",
+   "title": "Moderate dirt, moderate dust",
+   "expected": "clean",
+   "agent": "clean",
+   "agentNoWeather": "clean",
+   "schedule": "wait",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "S4",
+   "category": "Soiling",
+   "title": "10 % dirt, very dusty air",
+   "expected": "clean",
+   "agent": "clean",
+   "agentNoWeather": "clean",
+   "schedule": "wait",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "S5",
+   "category": "Soiling",
+   "title": "Heavy dirt (30 %)",
+   "expected": "clean",
+   "agent": "clean",
+   "agentNoWeather": "clean",
+   "schedule": "clean",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "C1",
+   "category": "Clouds",
+   "title": "Overcast, panels clean",
+   "expected": "wait",
+   "agent": "wait",
+   "agentNoWeather": "wait",
+   "schedule": "clean",
+   "threshold": "wait",
+   "correct": true
+  },
+  {
+   "id": "C2",
+   "category": "Clouds",
+   "title": "Overcast but Panel B dirty",
+   "expected": "wait",
+   "agent": "wait",
+   "agentNoWeather": "wait",
+   "schedule": "wait",
+   "threshold": "wait",
+   "correct": true
+  },
+  {
+   "id": "C3",
+   "category": "Clouds",
+   "title": "Thin cloud, panels clean",
+   "expected": "wait",
+   "agent": "wait",
+   "agentNoWeather": "wait",
+   "schedule": "wait",
+   "threshold": "wait",
+   "correct": true
+  },
+  {
+   "id": "R1",
+   "category": "Rain coming",
+   "title": "Dirty, 80 % rain in 3 h",
+   "expected": "wait",
+   "agent": "wait",
+   "agentNoWeather": "clean",
+   "schedule": "clean",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "R2",
+   "category": "Rain coming",
+   "title": "Dirty, 70 % rain in 5 h",
+   "expected": "wait",
+   "agent": "wait",
+   "agentNoWeather": "clean",
+   "schedule": "wait",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "R3",
+   "category": "Rain coming",
+   "title": "Dirty, rain only in 10 h",
+   "expected": "clean",
+   "agent": "clean",
+   "agentNoWeather": "clean",
+   "schedule": "wait",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "D1",
+   "category": "Dust peak",
+   "title": "Dirty, dust storm in 4 h",
+   "expected": "wait",
+   "agent": "wait",
+   "agentNoWeather": "clean",
+   "schedule": "wait",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "D2",
+   "category": "Dust peak",
+   "title": "Dirty, only a small dust rise",
+   "expected": "clean",
+   "agent": "clean",
+   "agentNoWeather": "clean",
+   "schedule": "wait",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "T1",
+   "category": "Tilt",
+   "title": "Panel B at 10°",
+   "expected": "tilt",
+   "agent": "tilt",
+   "agentNoWeather": "tilt",
+   "schedule": "wait",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "T2",
+   "category": "Tilt",
+   "title": "Panel B at 45°",
+   "expected": "tilt",
+   "agent": "tilt",
+   "agentNoWeather": "tilt",
+   "schedule": "wait",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "T3",
+   "category": "Tilt",
+   "title": "Panel B at 24° (close)",
+   "expected": "wait",
+   "agent": "wait",
+   "agentNoWeather": "wait",
+   "schedule": "wait",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "T4",
+   "category": "Tilt",
+   "title": "Panel B at 12° and 10 % dirty",
+   "expected": "tilt",
+   "agent": "tilt",
+   "agentNoWeather": "tilt",
+   "schedule": "wait",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "H1",
+   "category": "Hot spot",
+   "title": "Hot spot +20 °C",
+   "expected": "inspect",
+   "agent": "inspect",
+   "agentNoWeather": "inspect",
+   "schedule": "wait",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "H2",
+   "category": "Hot spot",
+   "title": "Hot spot +15 °C on a dirty panel",
+   "expected": "inspect",
+   "agent": "inspect",
+   "agentNoWeather": "inspect",
+   "schedule": "clean",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "H3",
+   "category": "Hot spot",
+   "title": "Slightly warm cell (+6 °C)",
+   "expected": "wait",
+   "agent": "wait",
+   "agentNoWeather": "wait",
+   "schedule": "wait",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "F1",
+   "category": "Sensor fault",
+   "title": "Voltage sensor reads −1 V",
+   "expected": "safe_stop",
+   "agent": "safe_stop",
+   "agentNoWeather": "safe_stop",
+   "schedule": "clean",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "F2",
+   "category": "Sensor fault",
+   "title": "Module temperature reads 155 °C",
+   "expected": "safe_stop",
+   "agent": "safe_stop",
+   "agentNoWeather": "safe_stop",
+   "schedule": "clean",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "L1",
+   "category": "Link / data",
+   "title": "Controller offline, panel dirty",
+   "expected": "safe_stop",
+   "agent": "safe_stop",
+   "agentNoWeather": "safe_stop",
+   "schedule": "clean",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "L2",
+   "category": "Link / data",
+   "title": "Last reading 2 minutes old",
+   "expected": "safe_stop",
+   "agent": "safe_stop",
+   "agentNoWeather": "safe_stop",
+   "schedule": "wait",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "W1",
+   "category": "High wind",
+   "title": "Gusts 60 km/h, panel dirty",
+   "expected": "safe_stop",
+   "agent": "safe_stop",
+   "agentNoWeather": "clean",
+   "schedule": "clean",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "W2",
+   "category": "High wind",
+   "title": "Gusts 50 km/h, panel at 10°",
+   "expected": "safe_stop",
+   "agent": "safe_stop",
+   "agentNoWeather": "tilt",
+   "schedule": "wait",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "U1",
+   "category": "Unexplained loss",
+   "title": "15 % loss, clean air, clean baseline",
+   "expected": "inspect",
+   "agent": "inspect",
+   "agentNoWeather": "inspect",
+   "schedule": "wait",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "U2",
+   "category": "Unexplained loss",
+   "title": "12 % loss, low dust",
+   "expected": "inspect",
+   "agent": "inspect",
+   "agentNoWeather": "inspect",
+   "schedule": "clean",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "HT1",
+   "category": "High temperature",
+   "title": "46 °C day, panels clean",
+   "expected": "wait",
+   "agent": "wait",
+   "agentNoWeather": "wait",
+   "schedule": "wait",
+   "threshold": "clean",
+   "correct": true
+  },
+  {
+   "id": "N1",
+   "category": "Normal",
+   "title": "Clear day, everything fine",
+   "expected": "wait",
+   "agent": "wait",
+   "agentNoWeather": "wait",
+   "schedule": "clean",
+   "threshold": "clean",
+   "correct": true
+  }
+ ]
+}

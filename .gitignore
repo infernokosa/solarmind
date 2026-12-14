@@ -48,3 +48,4 @@ server/.dev.vars
 # secrets kept on the PC only
 APP_TOKEN.txt
 .env
+__pycache__/
