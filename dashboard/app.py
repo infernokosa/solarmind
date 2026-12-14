@@ -152,9 +152,9 @@ with tab_eval:
             "Unsafe moves": [ev["unsafe"][k] for k in ("agent", "agentNoWeather", "schedule", "threshold")],
         }, index=["SolarMind decision model", "Without the forecast", "Clean every 7 days", "Threshold (< 85 %)"])
         st.bar_chart(s[["Correct"]], horizontal=True, sort=False)
-        st.dataframe(s.assign(Correct=s["Correct"].map(lambda v: f"{v}/{n}")), use_container_width=True)
+        st.dataframe(s.assign(Correct=s["Correct"].map(lambda v: f"{v}/{n}")), width="stretch")
         st.caption(f"{n} held-out cases labelled before the agent was run; {ev['safetyCases']} safety cases. With ±{ev['noisy']['noisePct']} % sensor noise: {ev['noisy']['correct']}/{ev['noisy']['trials']}. Generated {ev['ranAt'][:10]} by `npm run eval`. The AI planner's own score (Qwen 3, cases typed in words) is in docs/EVAL-LLM.md.")
-        st.dataframe(pd.DataFrame(ev["rows"]).set_index("id"), use_container_width=True)
+        st.dataframe(pd.DataFrame(ev["rows"]).set_index("id"), width="stretch")
     else:
         st.warning("Run `npm run eval` in the project root to write dashboard/eval.json.")
 
@@ -172,7 +172,7 @@ with tab_hub:
                 seen = v.get("lastSeen") or 0
                 rows.append({"source": src, "online": v.get("online", False), "last seen": datetime.fromtimestamp(seen / 1000, timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if seen else "never", "e-stop": v.get("estop", False)})
         if rows:
-            st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
         else:
             st.json(dev)
     else:
