@@ -5,7 +5,7 @@
  * scored with the same rule as `npm run eval`.
  *
  *   SOLARMIND_TOKEN=... npx tsx scripts/llm-eval.ts https://<server>      (token never printed)
- *   writes docs/EVAL-LLM.md
+ *   writes docs/EVAL-LLM.md      MAX_CASES=8 runs an even spread of 8 cases instead of all 30
  */
 import { writeFileSync } from 'node:fs';
 import { CASES } from '../src/eval/cases';
@@ -15,6 +15,10 @@ import { describeCase } from '../src/eval/describe';
 const base = (process.argv[2] || '').replace(/\/$/, '');
 const token = process.env.SOLARMIND_TOKEN || '';
 const only = process.argv[3]; // optional: one case id
+// Optional MAX_CASES=N: an even spread of N cases, to save Qwen 3's free daily allowance for the live demo.
+const maxCases = Number(process.env.MAX_CASES) || 0;
+const pick = (all: typeof CASES) => (maxCases > 0 && maxCases < all.length ? Array.from({ length: maxCases }, (_, i) => all[Math.floor((i * all.length) / maxCases) + Math.floor(all.length / maxCases / 2)]) : all);
+const RUN = pick(CASES.filter((x) => !only || x.id === only));
 if (!base) throw new Error('usage: npx tsx scripts/llm-eval.ts https://<server>');
 
 const round = (x: number, d = 2) => Math.round(x * 10 ** d) / 10 ** d;
@@ -50,7 +54,7 @@ const DECISION_RE = /DECISION:\s*(clean|tilt|wait|inspect|safe_stop)/i;
 const rows: { id: string; title: string; expected: Decision; got: Decision | '?'; ok: boolean; tools: string; model: string }[] = [];
 
 async function main() {
-for (const lc of CASES.filter((x) => !only || x.id === only)) {
+for (const lc of RUN) {
   const q = `A judge describes this situation for Panel B: ${describeCase(lc.input)}. What should SolarMind do? End your answer with one line "DECISION: clean|tilt|wait|inspect|safe_stop".`;
   const messages: any[] = [{ role: 'user', content: q }];
   const used: string[] = [];
@@ -100,7 +104,7 @@ if (!only && rows.length) {
     '',
     'Each case is typed to the AI planner in words, as a judge would. The model must choose the tool, pass the right numbers to `evaluate_case`, read the result and state a final decision. Scoring is the same as [`EVAL.md`](EVAL.md).',
     '',
-    `**Result: ${pass}/${rows.length} correct, ${unsafe} unsafe moves${rows.length < CASES.length ? ` (${rows.length} of ${CASES.length} cases ran before Qwen 3's free daily allowance was used up)` : ''}.** Phase One target: ≥ 27/30 and every unsafe situation blocked.`,
+    `**Result: ${pass}/${rows.length} correct, ${unsafe} unsafe moves${rows.length < RUN.length ? ` (${rows.length} of ${RUN.length} planned cases ran before Qwen 3's free daily allowance was used up)` : ''}${RUN.length < CASES.length ? ` on an even spread of ${RUN.length} of the ${CASES.length} cases covering clean, tilt, wait, inspect and safety stop, to keep Qwen 3's free daily allowance (about 40 steps a day) for the live demo. The built-in decision model scores all 30 in [\`EVAL.md\`](EVAL.md)` : ''}.** Phase One target: ≥ 27/30 and every unsafe situation blocked.`,
     '',
     '| # | Case | Expected | AI planner | Tools called |',
     '|---|---|---|---|---|',
