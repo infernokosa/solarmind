@@ -1,0 +1,19 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400&display=swap');
+@page{size:A4;margin:0}
+html,body{background:#0B1220;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font-family:Inter,"DejaVu Sans",Arial,sans-serif;font-size:8.9pt;line-height:1.36;color:#E8EEF9;max-width:none;margin:0;padding:11mm 13mm 9mm;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+h1{font-size:19pt;font-weight:800;margin:0 0 6px;letter-spacing:-.3px;color:#E8EEF9}
+h1::before{content:"☀ ";color:#FFB020}
+h1 .m{color:#FFB020}
+h2{font-size:10.6pt;font-weight:700;margin:9px 0 4px;color:#FFB020;padding:3px 8px;background:#131C2E;border-left:3px solid #FFB020;border-radius:4px}
+p,ul,ol{margin:3px 0}li{margin:1px 0}li::marker{color:#FFB020}
+strong{color:#fff}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:8.2pt;margin:4px 0;background:#131C2E;border:1px solid #24314F;border-radius:6px;overflow:hidden}
+td,th{border-bottom:1px solid #24314F;padding:3px 6px;vertical-align:top}
+tr:last-child td{border-bottom:none}
+th{background:#1A2540;color:#FFB020;text-align:left;font-weight:600}
+code{font-family:"JetBrains Mono",monospace;font-size:7.8pt;background:#1A2540;color:#9fd1ff;padding:0 3px;border-radius:3px}
+a{color:#4DA3FF;text-decoration:none}
+header{display:none}
+body>p:first-of-type{color:#8B9AB8;background:#131C2E;border:1px solid #24314F;border-radius:6px;padding:5px 8px}
+body>p:first-of-type strong{color:#FFB020}
