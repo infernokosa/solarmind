@@ -8,6 +8,7 @@ import { runEval, type EvalReport } from '../eval/run';
 import { describeCase } from '../eval/describe';
 import { planner, usePlanner } from '../planner';
 import { StepRow } from './Agent';
+import { Cols, follow, useOnEnd, usePad, useWide } from '../layout';
 
 export const decisionColor: Record<Decision, string> = { clean: C.info, tilt: C.sun, wait: C.dim, inspect: '#B48CFF', safe_stop: C.bad };
 const decisionLabel: Record<Decision, string> = { clean: 'CLEAN', tilt: 'TILT', wait: 'WAIT / MONITOR', inspect: 'INSPECT', safe_stop: 'SAFE STOP' };
@@ -134,10 +135,17 @@ export function Test() {
   const [askedAI, setAskedAI] = useState(false);
   const pl = usePlanner((x) => x);
   const scroller = useRef<any>(null);
-  const resultY = useRef(0);
+  const resultRef = useRef<any>(null);
+  const aiCard = useRef<any>(null);
+  const aiEnd = useRef<any>(null);
+  const pad = usePad();
+  const wide = useWide();
+  // Show the decision as soon as it is made; follow the AI agent's steps while it works, then show its card from the start.
   useEffect(() => {
-    if (res) setTimeout(() => scroller.current?.scrollTo({ y: Math.max(0, resultY.current - 10), animated: true }), 50);
+    if (res) setTimeout(() => follow(resultRef, 'start'), 50);
   }, [res]);
+  useEffect(() => { if (askedAI && pl.running && pl.steps.length) follow(aiEnd); }, [askedAI, pl.running, pl.steps.length]);
+  useOnEnd(askedAI && pl.running, () => follow(aiCard, 'start'));
 
   const decide = () => {
     const input = parse(vals, { linkOnline: link, estop });
@@ -157,8 +165,9 @@ export function Test() {
   };
 
   return (
-    <ScrollView ref={scroller} contentContainerStyle={{ padding: 14, paddingBottom: 30 }}>
-      <Card title="Try your own case" right={<Pill text="for judges" color={C.sun} />}>
+    <ScrollView ref={scroller} contentContainerStyle={pad}>
+      <Cols items={[
+      [0, <Card title="Try your own case" right={<Pill text="for judges" color={C.sun} />}>
         <Text style={[s.dim, { marginBottom: 8 }]}>Type any situation. SolarMind turns it into sensor readings and runs the same decision model the agent uses on the rig. Start from a preset or change any number.</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
           {PRESETS.map((p) => (
@@ -186,17 +195,18 @@ export function Test() {
           <Button title="Decide" onPress={decide} />
           <Button title={pl.running && askedAI ? 'Asking…' : 'Ask the AI agent'} outline onPress={ask} disabled={pl.running} />
         </View>
-      </Card>
+      </Card>],
 
-      <View onLayout={(e) => (resultY.current = e.nativeEvent.layout.y)}>{res ? <Result r={res.r} input={res.input} /> : null}</View>
+      [1, <View ref={resultRef}>{res ? <Result r={res.r} input={res.input} /> : null}</View>],
 
-      {askedAI && pl.steps.length ? (
-        <Card title={pl.engine === 'ai' ? `AI agent (${pl.model ?? 'AI'})` : 'Built-in planner'} right={pl.running ? <ActivityIndicator color={C.sun} /> : null}>
+      [1, askedAI && pl.steps.length ? (
+        <View ref={aiCard}><Card title={pl.engine === 'ai' ? `AI agent (${pl.model ?? 'AI'})` : 'Built-in planner'} right={pl.running ? <ActivityIndicator color={C.sun} /> : null}>
           {pl.steps.map((x, i) => <StepRow key={i} st={x} />)}
-        </Card>
-      ) : null}
+          <View ref={aiEnd} />
+        </Card></View>
+      ) : null],
 
-      <Card title={`Test set: ${CASES.length} held-out cases`} right={<Pill text="Phase One target ≥ 90%" color={C.dim} />}>
+      [1, <Card title={`Test set: ${CASES.length} held-out cases`} right={<Pill text="Phase One target ≥ 90%" color={C.dim} />}>
         <Text style={[s.dim, { marginBottom: 8 }]}>Each case was labelled with the right decision before the agent was run on it. The agent is compared with a fixed weekly cleaning schedule and a simple "clean below 85 % output" threshold.</Text>
         <Button title={report ? 'Run again' : 'Run all 30 cases'} onPress={() => setReport(runEval())} />
         {report ? (
@@ -222,11 +232,12 @@ export function Test() {
                   </Pressable>
                 );
               })}
-              <Text style={[s.dim, { marginTop: 6 }]}>Columns: expected, agent. Tap a case to open it in the form above.</Text>
+              <Text style={[s.dim, { marginTop: 6 }]}>Columns: expected, agent. Tap a case to open it in the form {wide ? 'on the left' : 'above'}.</Text>
             </View>
           </View>
         ) : null}
-      </Card>
+      </Card>],
+      ]} />
     </ScrollView>
   );
 }

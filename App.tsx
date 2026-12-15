@@ -23,6 +23,7 @@ import { Hardware } from './src/screens/Hardware';
 import { Test } from './src/screens/Test';
 import { Plant } from './src/screens/Plant';
 import { nav } from './src/nav';
+import { useWide } from './src/layout';
 
 const TABS = [
   { id: 'agent', label: 'Ask AI', C: Agent },
@@ -59,31 +60,53 @@ function Shell() {
   }, []);
   const loaded = useEngine((s) => s.settingsLoaded);
   const Screen = TABS.find((t) => t.id === tab)!.C;
+  const wide = useWide();
+  const label = (t: (typeof TABS)[number]) => `${t.label}${t.id === 'agent' && pending ? ` (${pending})` : ''}`;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['top', 'bottom']}>
       <StatusBar style="light" />
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, gap: 10, borderBottomWidth: 1, borderBottomColor: C.line }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: wide ? 22 : 16, paddingVertical: 10, gap: 10, borderBottomWidth: 1, borderBottomColor: C.line, backgroundColor: wide ? C.card : undefined }}>
         <Logo />
         <Text style={{ color: C.text, fontSize: 21, fontWeight: '800', flex: 1 }}>
           Solar<Text style={{ color: C.sun }}>Mind</Text>
         </Text>
         <Pill text={`${link === 'online' ? '●' : '○'} ${mode === 'simulator' ? 'Demo' : mode === 'cloud' ? (cloudSource === 'real' ? 'Real rig' : 'Mokxi (sim)') : 'MQTT'}${link === 'online' ? '' : link === 'connecting' ? ' · connecting' : ' · offline'}`} color={link === 'online' ? C.good : link === 'connecting' ? C.warn : C.bad} />
       </View>
-      <View style={{ flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
-        {loaded ? <Screen key={tab} /> : null}
-      </View>
-      <View style={{ borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.card }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
-          {TABS.map((t) => (
-            <Pressable key={t.id} onPress={() => setTab(t.id)} style={{ flexGrow: 1, minWidth: 48, alignItems: 'center', paddingVertical: 12, paddingHorizontal: 3 }}>
-              <Text numberOfLines={1} style={{ color: tab === t.id ? C.sun : C.dim, fontWeight: '700', fontSize: 11 }}>
-                {t.label}
-                {t.id === 'agent' && pending ? ` (${pending})` : ''}
-              </Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-      </View>
+      {wide ? (
+        // Desktop: menu on the left, wide content area.
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+          <View style={{ width: 200, borderRightWidth: 1, borderRightColor: C.line, backgroundColor: C.card, paddingVertical: 12, paddingHorizontal: 10, gap: 4 }}>
+            {TABS.map((t) => (
+              <Pressable key={t.id} onPress={() => setTab(t.id)}
+                style={({ hovered }: any) => ({ paddingVertical: 11, paddingHorizontal: 12, borderRadius: 10, borderLeftWidth: 3, borderLeftColor: tab === t.id ? C.sun : 'transparent', backgroundColor: tab === t.id ? C.cardHi : hovered ? C.cardHi + '99' : 'transparent' })}>
+                <Text numberOfLines={1} style={{ color: tab === t.id ? C.sun : C.text, fontWeight: '700', fontSize: 14 }}>{label(t)}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={{ flex: 1, alignItems: 'center' }}>
+            <View style={{ flex: 1, width: '100%', maxWidth: 1240 }}>
+              {loaded ? <Screen key={tab} /> : null}
+            </View>
+          </View>
+        </View>
+      ) : (
+        <>
+          <View style={{ flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
+            {loaded ? <Screen key={tab} /> : null}
+          </View>
+          <View style={{ borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.card }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
+              {TABS.map((t) => (
+                <Pressable key={t.id} onPress={() => setTab(t.id)} style={{ flexGrow: 1, minWidth: 48, alignItems: 'center', paddingVertical: 12, paddingHorizontal: 3 }}>
+                  <Text numberOfLines={1} style={{ color: tab === t.id ? C.sun : C.dim, fontWeight: '700', fontSize: 11 }}>
+                    {label(t)}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        </>
+      )}
     </SafeAreaView>
   );
 }

@@ -6,6 +6,7 @@ import { Button, Card, HealthRing, Legend, LineChart, Pill, Stat, s } from '../c
 import { ProposalCard } from '../components/ProposalCard';
 import { OPTIMAL_TILT } from '../agent';
 import { WEATHER_LIMITS } from '../tools/weather';
+import { Cols, follow, toTop, useOnEnd, usePad } from '../layout';
 
 const verdictText = {
   none: 'No maintenance needed',
@@ -24,13 +25,25 @@ export function Overview() {
   const hB = st.history.B;
   const hA = st.history.A;
   const busy = statusB?.state === 'cleaning' || statusB?.state === 'tilting';
-  // When an approved brush or tilt starts, scroll back up to Panel B so the person watches it run.
+  // The view follows an action: to the approval card after Clean now / Tilt, to the progress bar while the
+  // brush or tilt runs, to the result while it is measured, then back to the top when it is finished.
   const scroller = useRef<any>(null);
-  useEffect(() => { if (busy) scroller.current?.scrollTo({ y: 0, animated: true }); }, [busy]);
+  const cardRef = useRef<any>(null);
+  const progressRef = useRef<any>(null);
+  const asked = useRef(0);
+  const pad = usePad();
+  const request = (action: 'clean' | 'tilt', tilt?: number) => { asked.current = Date.now(); engine.requestManual(action, tilt); };
+  useEffect(() => {
+    if (!active) return;
+    if (active.status === 'pending' && Date.now() - asked.current < 5000) follow(cardRef);
+    if (active.status === 'executing') (busy ? follow(progressRef, 'center') : follow(cardRef));
+  }, [active?.id, active?.status, busy]);
+  useOnEnd(!!active && active.status === 'executing', () => toTop(scroller));
 
   return (
-    <ScrollView ref={scroller} contentContainerStyle={{ padding: 14, paddingBottom: 30 }}>
-      {st.safety.blocked && st.safety.reasons[0] !== 'Waiting for controller' ? (
+    <ScrollView ref={scroller} contentContainerStyle={pad}>
+      <Cols items={[
+      [0, st.safety.blocked && st.safety.reasons[0] !== 'Waiting for controller' ? (
         <Card style={{ borderColor: C.bad, backgroundColor: '#2a1218' }}>
           <Text style={[s.cardTitle, { color: C.bad }]}>Safe stop · motion blocked</Text>
           <Text style={s.body}>{st.safety.reasons.join(', ')}. The panel is held still until it is safe again.</Text>
@@ -39,9 +52,9 @@ export function Overview() {
           ) : null}
           {statusB?.estop ? <View style={{ marginTop: 10 }}><Button title="Release emergency stop" color={C.bad} outline onPress={() => engine.resetEstop()} /></View> : null}
         </Card>
-      ) : null}
+      ) : null],
 
-      <Card>
+      [0, <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
           <HealthRing value={b?.health ?? 0} color={statusColor(b?.health ?? 0)} />
           <View style={{ flex: 1 }}>
@@ -53,18 +66,18 @@ export function Overview() {
           </View>
         </View>
         {busy ? (
-          <View style={{ marginTop: 12 }}>
+          <View ref={progressRef} style={{ marginTop: 12 }}>
             <Text style={{ color: C.info, fontWeight: '700' }}>{statusB!.state === 'cleaning' ? 'Brush cleaning in progress' : 'Tilting'} · {Math.round(statusB!.progress * 100)}%</Text>
             <View style={{ height: 6, backgroundColor: C.line, borderRadius: 3, marginTop: 6 }}>
               <View style={{ height: 6, width: `${statusB!.progress * 100}%`, backgroundColor: C.info, borderRadius: 3 }} />
             </View>
           </View>
         ) : null}
-      </Card>
+      </Card>],
 
-      {active ? <ProposalCard p={active} compact /> : null}
+      [0, active ? <View ref={cardRef}><ProposalCard p={active} compact /></View> : null],
 
-      <Card title="Live readings · Panel B" right={tB ? (Date.now() - tB.ts > 6000 ? <Pill text={`last seen ${Math.round((Date.now() - tB.ts) / 1000)}s ago`} color={C.bad} /> : <Pill text={tB.source} color={tB.source === 'measured' ? C.good : C.info} />) : null}>
+      [1, <Card title="Live readings · Panel B" right={tB ? (Date.now() - tB.ts > 6000 ? <Pill text={`last seen ${Math.round((Date.now() - tB.ts) / 1000)}s ago`} color={C.bad} /> : <Pill text={tB.source} color={tB.source === 'measured' ? C.good : C.info} />) : null}>
         <View style={s.grid}>
           <Stat label="Power" value={b ? b.powerMeasured.toFixed(2) : '–'} unit="W" sub={b ? `expected ${b.powerExpected.toFixed(2)} W` : undefined} />
           <Stat label="Residual loss" value={b?.residualLoss != null ? (b.residualLoss * 100).toFixed(1) : '–'} unit="%" color={b?.residualLoss != null && b.residualLoss > 0.08 ? C.warn : undefined} sub="1 − P / P expected" />
@@ -75,9 +88,9 @@ export function Overview() {
           <Stat label="Irradiance" value={tB ? tB.irradiance.toFixed(0) : '–'} unit="W/m²" sub={st.settings.mode === 'simulator' ? 'lab lamp (sim)' : undefined} />
           <Stat label="Tilt" value={tB ? tB.tilt.toFixed(0) : '–'} unit="°" sub={`optimum ${OPTIMAL_TILT}°`} />
         </View>
-      </Card>
+      </Card>],
 
-      <Card title={`Weather · ${st.settings.site.name}`} right={<Pill text={st.weather ? (st.weather.source === 'demo' ? 'Demo weather' : (st.weather.model === 'NOAA GFS' ? 'NOAA GFS · Open-Meteo' : 'Open-Meteo live')) : st.weatherError ? 'offline' : 'loading'} color={st.weather ? (st.weather.source === 'demo' ? C.warn : C.good) : st.weatherError ? C.bad : C.dim} />}>
+      [1, <Card title={`Weather · ${st.settings.site.name}`} right={<Pill text={st.weather ? (st.weather.source === 'demo' ? 'Demo weather' : (st.weather.model === 'NOAA GFS' ? 'NOAA GFS · Open-Meteo' : 'Open-Meteo live')) : st.weatherError ? 'offline' : 'loading'} color={st.weather ? (st.weather.source === 'demo' ? C.warn : C.good) : st.weatherError ? C.bad : C.dim} />}>
         {st.weather ? (
           <>
             <View style={s.grid}>
@@ -92,9 +105,9 @@ export function Overview() {
           <Text style={s.dim}>{st.weatherError ? `Could not reach Open-Meteo (${st.weatherError}). The agent decides without the forecast.` : 'Fetching the forecast…'}</Text>
         )}
         <View style={{ marginTop: 8 }}><Button title="Refresh forecast" outline onPress={() => engine.refreshWeather().catch(() => {})} /></View>
-      </Card>
+      </Card>],
 
-      <Card title="Power, last 2 minutes">
+      [0, <Card title="Power, last 2 minutes">
         <LineChart unit=" W" yMin={0} series={[
           { values: hA.map((x) => x.p), color: C.A },
           { values: hB.map((x) => x.p), color: C.B },
@@ -102,18 +115,19 @@ export function Overview() {
         ]} />
         <Legend items={[{ label: 'Panel A (baseline)', color: C.A }, { label: 'Panel B', color: C.B }, { label: 'B expected if clean', color: C.good, dashed: true }]} />
         {a ? <Text style={[s.dim, { marginTop: 6 }]}>Baseline Panel A: health {a.health}/100, residual loss {a.residualLoss != null ? (a.residualLoss * 100).toFixed(1) + '%' : '–'}.</Text> : null}
-      </Card>
+      </Card>],
 
-      <Card title="Controls">
+      [0, <Card title="Controls">
         <Text style={[s.dim, { marginBottom: 10 }]}>Manual actions still go through the agent's safety checks and need your approval.</Text>
         <View style={s.row}>
-          <Button title="Clean now" onPress={() => engine.requestManual('clean')} disabled={st.safety.blocked || busy} />
-          <Button title={`Tilt to ${OPTIMAL_TILT}°`} outline onPress={() => engine.requestManual('tilt', OPTIMAL_TILT)} disabled={st.safety.blocked || busy} />
+          <Button title="Clean now" onPress={() => request('clean')} disabled={st.safety.blocked || busy} />
+          <Button title={`Tilt to ${OPTIMAL_TILT}°`} outline onPress={() => request('tilt', OPTIMAL_TILT)} disabled={st.safety.blocked || busy} />
         </View>
         <View style={{ marginTop: 10 }}>
           <Button big title="EMERGENCY STOP" color={C.bad} onPress={() => engine.emergencyStop()} />
         </View>
-      </Card>
+      </Card>],
+      ]} />
     </ScrollView>
   );
 }

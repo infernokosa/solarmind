@@ -5,6 +5,7 @@ import { engine, useEngine, type Settings as AppSettings } from '../engine';
 import { C } from '../theme';
 import { Button, Card, s } from '../components/ui';
 import type { Scenario } from '../types';
+import { Cols, usePad, useWide } from '../layout';
 
 const SCENARIOS: { id: Scenario; label: string; hint: string }[] = [
   { id: 'normal', label: 'Normal day', hint: 'Clear sky, light dust build-up' },
@@ -93,9 +94,12 @@ export function Settings() {
     setSaved('Saved on this device and reconnected.');
   };
   const wsOk = /^wss?:\/\//.test(draft.mqtt.url.trim());
+  const pad = usePad();
+  const wide = useWide();
   return (
-    <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 30 }}>
-      {st.settings.mode === 'simulator' ? (
+    <ScrollView contentContainerStyle={pad}>
+      <Cols items={[
+      [0, st.settings.mode === 'simulator' ? (
         <Card title="Demo scenarios">
           <Text style={[s.dim, { marginBottom: 8 }]}>Inject conditions into the simulated rig to show how the agent reacts. Weather comes from the Weather card below (live or demo).</Text>
           {SCENARIOS.map((x) => (
@@ -106,9 +110,9 @@ export function Settings() {
             </Pressable>
           ))}
         </Card>
-      ) : null}
+      ) : null],
 
-      <Card title="Weather">
+      [0, <Card title="Weather">
         <Text style={[s.dim, { marginBottom: 8 }]}>Live uses the real Open-Meteo forecast. For a video or a demo you can pick a labelled demo weather, so real wind or rain does not block the flow you want to show. The agent and the planner are told when the weather is a demo.</Text>
         {WEATHER_MODES.map((x) => (
           <Pressable key={x.id} onPress={() => engine.updateSettings({ weatherMode: x.id })}
@@ -117,9 +121,9 @@ export function Settings() {
             <Text style={s.dim}>{x.hint}</Text>
           </Pressable>
         ))}
-      </Card>
+      </Card>],
 
-      <Card title="Data source">
+      [1, <Card title="Data source">
         <Text style={[s.dim, { marginBottom: 8 }]}>This prototype runs on the built-in demo rig (simulated, labelled so). The weather (NOAA GFS via Open-Meteo), NASA POWER and the Qwen 3 planner are live.</Text>
         {SOURCES.filter((o, i) => i === 0 || showHw).map((o, i) => {
           const on = draft.mode === o.mode && (o.mode !== 'cloud' || draft.cloudSource === o.source);
@@ -164,24 +168,25 @@ export function Settings() {
             <Field numeric label="Minimum light to judge losses (W/m²; use ~100 under a lamp)" value={nums.irr} onChange={(v) => setNums({ ...nums, irr: v })} />
           </>
         ) : null}
-      </Card>
+      </Card>],
 
-      <Card title="Site (for the Open-Meteo forecast)">
+      [1, <Card title="Site (for the Open-Meteo forecast)">
         <Field label="Name" value={draft.site.name} onChange={(v) => setDraft({ ...draft, site: { ...draft.site, name: v } })} />
         <View style={s.row}>
           <View style={{ flex: 1 }}><Field numeric label="Latitude" value={nums.lat} onChange={(v) => setNums({ ...nums, lat: v })} /></View>
           <View style={{ flex: 1 }}><Field numeric label="Longitude" value={nums.lon} onChange={(v) => setNums({ ...nums, lon: v })} /></View>
         </View>
         <Toggle value={draft.useWeather} onChange={(v) => setDraft({ ...draft, useWeather: v })} label="Use the forecast in decisions (skip cleaning before rain, block motion in strong gusts)" />
-      </Card>
+      </Card>],
 
-      <Card title="SolarMind server (AI agent)">
+      [1, <Card title="SolarMind server (AI agent)">
         <Field label="Server URL, e.g. https://solarmind-planner.<you>.workers.dev (empty on the website: it uses its own server)" value={draft.plannerUrl} onChange={(v) => setDraft({ ...draft, plannerUrl: v })} />
         <Field label="App token (APP_TOKEN on the server)" secure value={draft.plannerToken} onChange={(v) => setDraft({ ...draft, plannerToken: v })} />
         <Text style={s.dim}>The AI model key stays on the server (see server/README.md). Leave empty in the phone app to use the built-in planner (and the built-in simulator). Safety checks always run in the app and on the ESP32, never in the model.</Text>
-      </Card>
+      </Card>],
+      ]} />
 
-      <Button big title="Save and reconnect" onPress={apply} />
+      <View style={wide ? { width: '100%', maxWidth: 420, alignSelf: 'center' } : undefined}><Button big title="Save and reconnect" onPress={apply} /></View>
       {saved ? <Text style={[s.dim, { textAlign: 'center', marginTop: 8, color: C.good }]}>{saved}</Text> : null}
       <Text style={[s.dim, { textAlign: 'center', marginTop: 16 }]}>SolarMind prototype · RoboCraft 2.0.0 Green Economy & Energy</Text>
     </ScrollView>

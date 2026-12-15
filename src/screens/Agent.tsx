@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useEngine } from '../engine';
 import { planner, usePlanner, type Step } from '../planner';
@@ -8,6 +8,7 @@ import { ProposalCard } from '../components/ProposalCard';
 import { DayPlanCard } from '../components/DayPlanCard';
 import { plant, usePlant } from '../plant';
 import { nav } from '../nav';
+import { Cols, follow, toTop, useOnEnd, usePad } from '../layout';
 
 const logColor = { info: C.dim, decision: C.sun, approval: C.good, command: C.info, outcome: C.good, safety: C.bad, tool: '#B48CFF' } as const;
 
@@ -77,10 +78,18 @@ export function Agent() {
   const others = st.proposals.filter((p) => !pendingIds.has(p.id));
   const plantJobs = usePlant((x) => x.jobs).filter((j) => j.status === 'pending' && j.origin === 'planner');
   const showSteps = stepsOpen ?? (pl.running || !answer);
+  // While the agent works, the view follows its newest step; when it is done, back to the top for the answer.
+  const pad = usePad();
+  const scroller = useRef<any>(null);
+  const stepsBox = useRef<any>(null);
+  const stepsEnd = useRef<any>(null);
+  useEffect(() => { if (pl.running && pl.steps.length) follow(stepsEnd.current ? stepsEnd : stepsBox); }, [pl.running, pl.steps.length]);
+  useOnEnd(pl.running, () => toTop(scroller));
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 30 }} keyboardShouldPersistTaps="handled">
-      <Card>
+    <ScrollView ref={scroller} contentContainerStyle={pad} keyboardShouldPersistTaps="handled">
+      <Cols items={[
+      [0, <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
           <Pill text={ai ? pl.model ?? 'AI agent' : 'Built-in planner'} color={ai && !/^Built-in/.test(pl.model ?? '') ? C.good : C.dim} />
           <Text style={{ color: C.text, fontSize: 19, fontWeight: '800', textAlign: 'right', writingDirection: 'rtl' }}>عندك أي سؤال؟ اسألني</Text>
@@ -99,15 +108,15 @@ export function Agent() {
             </Pressable>
           ))}
         </ScrollView>
-      </Card>
+      </Card>],
 
-      {answer ? (
+      [0, answer ? (
         <Card title="SolarMind" right={pl.running ? <ActivityIndicator color={C.sun} /> : null}>
           <Text style={{ color: C.text, fontSize: 16, lineHeight: 24, writingDirection: rtl(answer.text) }}>{answer.text}</Text>
         </Card>
-      ) : null}
+      ) : null],
 
-      {pending.length || plantJobs.length ? (
+      [0, pending.length || plantJobs.length ? (
         <>
           <Text style={{ color: C.sun, fontSize: 15, fontWeight: '800', marginVertical: 6 }}>Needs your approval</Text>
           {pending.map((p) => <ProposalCard key={p.id} p={p} />)}
@@ -122,39 +131,40 @@ export function Agent() {
             </Card>
           ))}
         </>
-      ) : null}
+      ) : null],
 
-      {pl.steps.length ? (
-        <Fold title={`How it got there (${pl.steps.length} steps)`} open={showSteps} onToggle={() => setStepsOpen(!showSteps)}
+      [0, pl.steps.length ? (
+        <View ref={stepsBox}><Fold title={`How it got there (${pl.steps.length} steps)`} open={showSteps} onToggle={() => setStepsOpen(!showSteps)}
           right={pl.running ? <ActivityIndicator color={C.sun} /> : pl.waitingOn ? <Pill text="waiting for your approval" color={C.sun} /> : null}>
           {pl.steps.map((x, i) => <StepRow key={i} st={x} />)}
-          <Text style={[s.dim, { marginTop: 6 }]}>Tap a tool step to see the exact data it returned.</Text>
-        </Fold>
-      ) : null}
+          <Text ref={stepsEnd} style={[s.dim, { marginTop: 6 }]}>Tap a tool step to see the exact data it returned.</Text>
+        </Fold></View>
+      ) : null],
 
-      <Text style={[s.dim, { marginVertical: 6 }]}>
+      [1, <Text style={[s.dim, { marginVertical: 6 }]}>
         {ai
           ? 'SolarMind plans, uses real tools (panel sensors, the NOAA GFS forecast via Open-Meteo, NASA POWER site history, the energy model) and never moves anything without your approval.'
           : 'The AI planner is off on this device: open the app from the full judge link. Until then the built-in planner answers with the same tools and the same approval step.'}
-      </Text>
+      </Text>],
 
-      <Fold title="Today's plan (next 24 h)" open={more.day} onToggle={() => setMore({ ...more, day: !more.day })}>
+      [1, <Fold title="Today's plan (next 24 h)" open={more.day} onToggle={() => setMore({ ...more, day: !more.day })}>
         <DayPlanCard />
-      </Fold>
+      </Fold>],
 
-      <Fold title={`Earlier requests (${others.length})`} open={more.requests} onToggle={() => setMore({ ...more, requests: !more.requests })}>
+      [1, <Fold title={`Earlier requests (${others.length})`} open={more.requests} onToggle={() => setMore({ ...more, requests: !more.requests })}>
         {others.length === 0 ? <Text style={s.dim}>No requests yet. The agent keeps monitoring.</Text> : null}
         {others.slice(0, 12).map((p) => <ProposalCard key={p.id} p={p} />)}
-      </Fold>
+      </Fold>],
 
-      <Fold title="Audit log" open={more.log} onToggle={() => setMore({ ...more, log: !more.log })}>
+      [1, <Fold title="Audit log" open={more.log} onToggle={() => setMore({ ...more, log: !more.log })}>
         {st.log.slice(0, 50).map((l, i) => (
           <View key={i} style={{ flexDirection: 'row', gap: 8, paddingVertical: 4, borderBottomWidth: i < 49 ? 1 : 0, borderBottomColor: C.line }}>
             <Text style={{ color: C.dim, fontSize: 11, width: 58 }}>{new Date(l.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</Text>
             <Text style={{ color: logColor[l.kind], fontSize: 12, flex: 1, writingDirection: rtl(l.text) }}>{l.text}</Text>
           </View>
         ))}
-      </Fold>
+      </Fold>],
+      ]} />
     </ScrollView>
   );
 }

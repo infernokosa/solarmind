@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { engine, useEngine } from '../engine';
 import { isValid } from '../agent';
@@ -7,6 +7,7 @@ import { C } from '../theme';
 import { Button, Card, Pill, s } from '../components/ui';
 import { ProposalCard } from '../components/ProposalCard';
 import type { PanelId } from '../types';
+import { Cols, follow, toTop, useOnEnd, usePad } from '../layout';
 
 function useTick(ms = 1000) {
   const [, set] = useState(0);
@@ -52,17 +53,24 @@ export function Hardware() {
   const fresh = (k: string) => (d.lastAt[k] ? Date.now() - d.lastAt[k]! < 5000 : false);
   const active = st.proposals.find((p) => p.status === 'pending' || p.status === 'executing');
   const busy = st.status.B?.state === 'cleaning' || st.status.B?.state === 'tilting';
+  // A motion test: keep its approval card in view while it runs, then back to the top.
+  const pad = usePad();
+  const scroller = useRef<any>(null);
+  const motion = useRef<any>(null);
+  useEffect(() => { if (active) follow(motion); }, [active?.id, active?.status]);
+  useOnEnd(!!active && active.status === 'executing', () => toTop(scroller));
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 30 }}>
-      {!mqtt ? (
+    <ScrollView ref={scroller} contentContainerStyle={pad}>
+      <Cols items={[
+      [0, !mqtt ? (
         <Card style={{ borderColor: C.info }}>
           <Text style={[s.cardTitle, { color: C.info }]}>Future hardware link (not used in this prototype)</Text>
           <Text style={s.body}>The demo runs on the built-in simulated rig, so the values and checks below come from the simulator (labelled simulated). This is the bring-up page for an ESP32 (on Mokxi, or a future rig with real panels): the ESP32 code is written, but a physical rig was not built or fully tested for this prototype.</Text>
         </Card>
-      ) : null}
+      ) : null],
 
-      <Card title="Bring-up checklist" right={<Pill text={`${d.messages} msgs`} color={C.dim} />}>
+      [0, <Card title="Bring-up checklist" right={<Pill text={`${d.messages} msgs`} color={C.dim} />}>
         {cloud ? (
           <Check ok={st.link === 'online'} label={`ESP32 (${st.settings.cloudSource}) reaching the server · ${engine.serverUrl() || 'no server set'}`} hint={`${st.linkDetail ?? ''}. Is the simulation running (Mokxi: Real internet on in the Cloud panel)? Does the sketch have SERVER_URL = this address and SOURCE = "${st.settings.cloudSource}"? Look at the Serial Monitor.`} />
         ) : (
@@ -75,9 +83,9 @@ export function Hardware() {
         <Check ok={mqtt ? !!d.lastAt['B/status'] : null} label="Controller status received" hint="The sketch publishes B/status on connect. If missing, it is not subscribed or not connected." />
         <Check ok={mqtt && !cloud ? espClock : null} label="ESP32 clock synced (NTP)" hint="Without NTP time the ESP32 refuses every command (it cannot check approval expiry). Check the WiFi has internet." />
         <Check ok={mqtt ? d.retainedEstop !== true : null} label="Emergency stop released" hint="A stop is latched on the broker. Press Release below." />
-      </Card>
+      </Card>],
 
-      <Card title="Live values">
+      [0, <Card title="Live values">
         {(['A', 'B'] as PanelId[]).map((id) => {
           const t = st.telemetry[id], a = st.analysis[id];
           return (
@@ -93,18 +101,18 @@ export function Hardware() {
         })}
         <Text style={[s.dim, { marginTop: 4 }]}>Controller: {st.status.B ? `${st.status.B.state}${st.status.B.reason ? ` (${st.status.B.reason})` : ''}` : 'unknown'}</Text>
         {d.lastReject ? <Text style={[s.dim, { color: C.bad }]}>Last refusal {age(d.lastReject.ts)} s ago: {d.lastReject.reason}</Text> : null}
-      </Card>
+      </Card>],
 
-      <Card title="Calibrate (both panels clean)">
+      [1, <Card title="Calibrate (both panels clean)">
         <Text style={[s.dim, { marginBottom: 8 }]}>The light sensor and load resistor are not exact. With both panels freshly wiped and in steady light for 15 s, press Calibrate: the app learns each panel's measured/expected ratio so that "residual loss" starts at about 0 %.</Text>
         <View style={s.row}>
           <Button title="Calibrate now" onPress={() => setCalMsg(engine.calibrate())} disabled={!tA || !tB} />
           <Button title="Reset" outline color={C.dim} onPress={() => { engine.resetCalibration(); setCalMsg('Reset to 1.0'); }} />
         </View>
         {calMsg ? <Text style={[s.dim, { marginTop: 8, color: C.good }]}>{calMsg}</Text> : null}
-      </Card>
+      </Card>],
 
-      <Card title="Motion test">
+      [1, <Card title="Motion test">
         <Text style={[s.dim, { marginBottom: 8 }]}>Each test goes through the normal approval and the ESP32's own checks. Keep a hand near the emergency stop.</Text>
         <View style={[s.row, { flexWrap: 'wrap' }]}>
           <Button title="Test clean" onPress={() => engine.requestManual('clean')} disabled={busy || !!active} />
@@ -112,14 +120,14 @@ export function Hardware() {
             <Button key={a} title={`Tilt ${a}°`} outline onPress={() => engine.requestManual('tilt', a)} disabled={busy || !!active} />
           ))}
         </View>
-        {active ? <View style={{ marginTop: 10 }}><ProposalCard p={active} compact /></View> : null}
+        {active ? <View ref={motion} style={{ marginTop: 10 }}><ProposalCard p={active} compact /></View> : null}
         <View style={[s.row, { marginTop: 10 }]}>
           <Button title="EMERGENCY STOP" color={C.bad} onPress={() => engine.emergencyStop()} />
           <Button title="Release stop" outline color={C.bad} onPress={() => engine.resetEstop()} />
         </View>
-      </Card>
+      </Card>],
 
-      <Card title={cloud ? 'Raw readings from the server (newest first)' : 'Raw MQTT messages (newest first)'}>
+      [1, <Card title={cloud ? 'Raw readings from the server (newest first)' : 'Raw MQTT messages (newest first)'}>
         {d.raw.length === 0 ? <Text style={s.dim}>Nothing received yet.</Text> : null}
         {d.raw.slice(0, 20).map((r, i) => (
           <View key={i} style={{ paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: C.line }}>
@@ -127,7 +135,8 @@ export function Hardware() {
             <Text style={{ color: C.dim, fontSize: 11, fontFamily: 'monospace' }} numberOfLines={3}>{r.payload}</Text>
           </View>
         ))}
-      </Card>
+      </Card>],
+      ]} />
     </ScrollView>
   );
 }
