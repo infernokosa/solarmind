@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { engine } from '../engine';
+import { nav } from '../nav';
 import { C } from '../theme';
 import type { Proposal } from '../types';
 import { Button, Card, Pill, s } from './ui';
@@ -56,7 +57,11 @@ export function ProposalCard({ p, compact }: { p: Proposal; compact?: boolean })
       {p.status === 'executing' ? <Text style={[s.dim, { marginTop: 6, color: C.info }]}>Executing, then measuring the result…</Text> : null}
       {p.status === 'pending' ? (
         <View style={[s.row, { marginTop: 12 }]}>
-          <Button title={p.action === 'inspect' ? 'Log inspection' : 'Approve'} onPress={() => engine.approve(p.id)} color={C.good} />
+          <Button title={p.action === 'inspect' ? 'Log inspection' : 'Approve'} onPress={() => {
+            engine.approve(p.id);
+            // From the Ask AI tab, jump to Overview so the person watches the brush or tilt run.
+            if (!compact && (p.action === 'clean' || p.action === 'tilt')) nav.goTo('home');
+          }} color={C.good} />
           <Button title="Reject" outline color={C.dim} onPress={() => engine.reject(p.id)} />
         </View>
       ) : null}

@@ -319,7 +319,14 @@ class Engine {
     if (t.source === 'measured' && !(t.dust > 0) && w?.now.dustUgm3 != null) t = { ...t, dust: w.now.dustUgm3, dustSource: 'forecast' };
     const other: PanelId = t.panel === 'A' ? 'B' : 'A';
     const k = this.isRealRig() ? this.state.settings.calib[t.panel] || 1 : 1;
-    const a = analyse(t, this.state.thermal[t.panel], this.rAvg(t.panel), this.rAvg(other), k);
+    let a = analyse(t, this.state.thermal[t.panel], this.rAvg(t.panel), this.rAvg(other), k);
+    // While the brush passes over the cells it shades them, so output dips for a few seconds.
+    // That dip is the brush, not the panel: hold the health score and keep these samples out of the averages.
+    const prevA = this.state.analysis[t.panel];
+    if (this.state.status[t.panel]?.state === 'cleaning' && prevA && a.lossCause !== 'sensor_fault') {
+      a = { ...a, health: prevA.health, lossCause: prevA.lossCause, maintenance: prevA.maintenance, residualLoss: null,
+        notes: ['Cleaning in progress: the brush shades the cells while it passes, so output dips for a moment. Health is held until the brush finishes, then re-measured.'] };
+    }
     const pExpRaw = expectedPower(t.irradiance, cellTemperature(t.moduleTemp, t.irradiance));
     const sample: Sample = { ts: t.ts, p: a.powerMeasured, pExp: a.powerExpected, pExpRaw, r: a.residualLoss, dust: t.dust, temp: t.moduleTemp, irr: t.irradiance };
     const hist = { ...this.state.history, [t.panel]: [...this.state.history[t.panel], sample].slice(-HISTORY) };

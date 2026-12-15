@@ -7,6 +7,7 @@ import { Button, Card, Pill, s } from '../components/ui';
 import { ProposalCard } from '../components/ProposalCard';
 import { DayPlanCard } from '../components/DayPlanCard';
 import { plant, usePlant } from '../plant';
+import { nav } from '../nav';
 
 const logColor = { info: C.dim, decision: C.sun, approval: C.good, command: C.info, outcome: C.good, safety: C.bad, tool: '#B48CFF' } as const;
 
@@ -115,7 +116,7 @@ export function Agent() {
               <Text style={s.body}>{j.reason}</Text>
               {j.netJod7d > 0 ? <Text style={{ color: C.good, fontWeight: '700', marginTop: 4 }}>+{j.netJod7d.toFixed(2)} JOD / week (estimate)</Text> : null}
               <View style={[s.row, { marginTop: 10 }]}>
-                <Button title="Approve" color={C.good} onPress={() => plant.approve(j.id)} />
+                <Button title="Approve" color={C.good} onPress={() => { plant.approve(j.id); nav.goTo('plant'); }} />
                 <Button title="Reject" outline color={C.bad} onPress={() => plant.reject(j.id)} />
               </View>
             </Card>

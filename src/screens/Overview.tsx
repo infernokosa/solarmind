@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { engine, useEngine } from '../engine';
 import { C, statusColor } from '../theme';
@@ -24,9 +24,12 @@ export function Overview() {
   const hB = st.history.B;
   const hA = st.history.A;
   const busy = statusB?.state === 'cleaning' || statusB?.state === 'tilting';
+  // When an approved brush or tilt starts, scroll back up to Panel B so the person watches it run.
+  const scroller = useRef<any>(null);
+  useEffect(() => { if (busy) scroller.current?.scrollTo({ y: 0, animated: true }); }, [busy]);
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 30 }}>
+    <ScrollView ref={scroller} contentContainerStyle={{ padding: 14, paddingBottom: 30 }}>
       {st.safety.blocked && st.safety.reasons[0] !== 'Waiting for controller' ? (
         <Card style={{ borderColor: C.bad, backgroundColor: '#2a1218' }}>
           <Text style={[s.cardTitle, { color: C.bad }]}>Safe stop · motion blocked</Text>

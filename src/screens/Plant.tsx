@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { C } from '../theme';
 import { Button, Card, Pill, s } from '../components/ui';
@@ -48,8 +48,11 @@ export function Plant() {
   const pending = st.jobs.filter((j) => j.status === 'pending');
   const w = st.weather;
   const running = usePlanner((x) => x.running);
+  const scroller = useRef<any>(null);
+  // After approving a job, scroll back up to the groups so the person watches it run.
+  const approve = (id: string) => { plant.approve(id); scroller.current?.scrollTo({ y: 0, animated: true }); };
   return (
-    <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 30 }}>
+    <ScrollView ref={scroller} contentContainerStyle={{ padding: 14, paddingBottom: 30 }}>
       <Card title="Virtual plant: 60 panels, 3 groups" right={<Pill text="simulated" color={C.dim} />}>
         <Text style={[s.dim, { marginBottom: 8 }]}>
           3 groups × 20 × {PLANT.panelW} W = 33 kWp. One cleaning robot, one maintenance crew and one tilt drive are shared, so groups compete for them.
@@ -82,7 +85,7 @@ export function Plant() {
         <Card key={j.id} style={{ borderColor: C.sun }} title={`${j.action === 'clean' ? 'Clean' : j.action === 'tilt' ? 'Tilt' : 'Inspect'} ${j.group}`} right={<Pill text={j.origin === 'planner' ? 'AI plan' : 'auto monitor'} color={C.dim} />}>
           <Text style={s.body}>{j.reason}</Text>
           <View style={[s.row, { marginTop: 10 }]}>
-            <Button title="Approve" color={C.good} onPress={() => plant.approve(j.id)} />
+            <Button title="Approve" color={C.good} onPress={() => approve(j.id)} />
             <Button title="Reject" outline color={C.bad} onPress={() => plant.reject(j.id)} />
           </View>
         </Card>
