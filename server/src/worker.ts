@@ -32,7 +32,7 @@ export interface Env {
   LLM_MODEL?: string; // model name on that server (default qwen3:8b)
   PUBLIC_DAILY_STEPS?: string; // planner steps per day allowed without the app token (shared), 0/unset = token only
   QWEN_EFFORT?: string; // low | medium | xhigh (default low)
-  QWEN_MODEL?: string; // Workers AI model id (default @cf/qwen/qwen3.8-27b; wrangler.toml sets the cheaper Qwen3 30B-A3B)
+  QWEN_MODEL?: string; // Workers AI model id (default @cf/qwen/qwen3.8-27b)
   APP_TOKEN?: string;
   ASSETS?: { fetch: (req: Request) => Promise<Response> }; // the exported web app (../dist), if deployed with it
   DEVICE_KEY?: string;

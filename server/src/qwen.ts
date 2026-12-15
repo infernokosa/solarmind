@@ -7,8 +7,6 @@
 import { SYSTEM, TOOLS } from './spec';
 
 export const QWEN_MODEL = '@cf/qwen/qwen3.8-27b';
-/** Qwen3 30B-A3B (mixture of experts): about 9× fewer Workers AI neurons per token, so the free daily allowance lasts far longer. */
-export const QWEN_SMALL = '@cf/qwen/qwen3-30b-a3b-fp8';
 /** Models that take reasoning_effort; the others are Qwen3 hybrid models switched to fast mode with /no_think. */
 const HAS_EFFORT = (m: string) => /qwen3\.8/.test(m);
 
