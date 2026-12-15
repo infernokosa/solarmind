@@ -4,4 +4,4 @@ Each case is typed to the AI planner (Qwen 3) in words, as a judge would. The mo
 
 Run with `SOLARMIND_TOKEN=... npx tsx scripts/llm-eval.ts https://<server>`. Qwen 3's free daily allowance on Cloudflare limits how many cases fit in one day; the script stops when it runs out and reports the cases that ran.
 
-The Qwen 3 run is scheduled for 14 December, when the daily allowance resets; this file will hold its table.
+The Qwen 3 run happens on 15 December after the demo video; this file will hold its table.
