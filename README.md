@@ -29,7 +29,7 @@ Ready-made goals to try:
 | `Panel at 9°, gusts 55 km/h. Should we tilt?` | `evaluate_case` → safe stop: wind above the 45 km/h limit. |
 | `رتّب مجموعات المحطة الثلاث حسب الأولوية` | Calls `get_plant_status`: hot-spot group first (crew), then the dirtiest group gets the robot, the next one is queued. |
 | `قديش رح اوفر؟` / `How much money will I save?` | Calls `estimate_savings`: energy, JOD and CO₂ recovered per day and per week, labelled as estimates. |
-| `كيف اعمل منسف؟` (off topic) | Says politely that it is outside its specialty, and offers what it can do. |
+| `كيف اعمل صندوق ورقي؟` (off topic) | Says politely that it is outside its specialty, and offers what it can do. |
 
 Ready-made cases for the **Test** tab (type them in, or tap a preset):
 
